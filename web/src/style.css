@@ -494,8 +494,8 @@ body, html {
 }
 
 .bot-plate--2 {
-  top: 72px;
-  left: calc(50% + 86px);
+  top: 66px;
+  left: calc(50% + 148px);
   transform: none;
   align-items: flex-start;
 }
