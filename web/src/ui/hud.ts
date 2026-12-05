@@ -111,12 +111,20 @@ export class HUD {
       list.innerHTML = '';
       if (r.items.length === 0) {
         const li = document.createElement('li');
-        li.innerHTML = '<span>No tai this time (chicken hand)</span><span>0 Tai</span>';
+        const nameSpan = document.createElement('span');
+        nameSpan.textContent = 'No tai this time (chicken hand)';
+        const taiSpan = document.createElement('span');
+        taiSpan.textContent = '0 Tai';
+        li.append(nameSpan, ' ', taiSpan);
         list.appendChild(li);
       }
       r.items.forEach(item => {
         const li = document.createElement('li');
-        li.innerHTML = `<span>${item.name}</span><span>${item.tai} Tai</span>`;
+        const nameSpan = document.createElement('span');
+        nameSpan.textContent = item.name;
+        const taiSpan = document.createElement('span');
+        taiSpan.textContent = `${item.tai} Tai`;
+        li.append(nameSpan, ' ', taiSpan);
         list.appendChild(li);
       });
 

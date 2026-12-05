@@ -1,10 +1,10 @@
 import { MahjongGame, Claim, botChooseDiscard, botChooseClaim, botSelfAction, tileName } from '../engine/index.js';
-import { NeonTable } from '../scene/neonTable.js';
+import { VoidDeckTable } from '../scene/voidDeckTable.js';
 import { HUD } from '../ui/hud.js';
 
 export class GameController {
   public game: MahjongGame;
-  private table: NeonTable;
+  private table: VoidDeckTable;
   private hud: HUD;
   private autoplay: boolean = false;
   private delayMs: number = 700;
@@ -12,7 +12,7 @@ export class GameController {
   private actionTimeout: ReturnType<typeof setTimeout> | null = null;
   private seenEvents = 0;
 
-  constructor(table: NeonTable, hud: HUD) {
+  constructor(table: VoidDeckTable, hud: HUD) {
     this.table = table;
     this.hud = hud;
     
@@ -80,7 +80,7 @@ export class GameController {
         this.hud.triggerComboFlash('CHOW!');
       } else if (e.type === 'win') {
         this.table.triggerComboFlash();
-        this.hud.triggerComboFlash('HU!');
+        this.hud.triggerComboFlash('HUAT AH!');
       }
     }
   }
