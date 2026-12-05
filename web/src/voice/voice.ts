@@ -288,6 +288,44 @@ export class Voice {
     }
   }
 
+  /** Synthesise and play a prepared line (e.g. Ah Ma intro, teaching hint, or unlocked line). */
+  async speakText(
+    rawText: string,
+    options: { seat?: SpeakerSeat; voice?: string; priority?: boolean } = {},
+  ): Promise<boolean> {
+    const text = rawText.trim();
+    if (!text) return false;
+
+    const seat: SpeakerSeat = options.seat ?? 0;
+    const priority = options.priority ?? seat === 0;
+    let audio: AudioPayload | undefined;
+
+    if (!this._muted) {
+      try {
+        const payload: Record<string, unknown> = { text };
+        if (options.voice) {
+          payload.voice = options.voice;
+        }
+        const res = await fetch('/api/gemini/tts', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        if (res.ok) {
+          const data = (await res.json()) as { audio?: AudioPayload };
+          if (data.audio?.data) {
+            audio = data.audio;
+          }
+        }
+      } catch {
+        // Fall back to silent caption display when offline or TTS fails.
+      }
+    }
+
+    this.enqueueSpeech({ seat, text, audio }, priority);
+    return true;
+  }
+
   async startListening(state?: string): Promise<boolean> {
     if (this.recordingSession) {
       if (state !== undefined) {

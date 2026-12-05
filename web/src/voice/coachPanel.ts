@@ -1,10 +1,49 @@
 import './coachPanel.css';
 import type { CoachReply, Voice } from './voice';
 
+export interface CoachPanelOptions {
+  onQuestionAsked?: (reply: CoachReply) => void;
+}
+
+/** Update Ah Ma's speech bubble inside a mounted coach container (for intro / teaching hints). */
+export function showCoachSpokenLine(el: HTMLElement, text: string, tag?: string): void {
+  const bubble = el.querySelector('.ttt-coach-bubble') as HTMLElement | null;
+  const heardEl = el.querySelector('.ttt-coach-heard') as HTMLElement | null;
+  const answerEl = el.querySelector('.ttt-coach-answer') as HTMLElement | null;
+  const statusEl = el.querySelector('.ttt-coach-status') as HTMLElement | null;
+  if (!bubble || !answerEl) return;
+
+  bubble.hidden = false;
+  if (statusEl) statusEl.hidden = true;
+  if (heardEl) {
+    if (tag) {
+      heardEl.hidden = false;
+      heardEl.textContent = tag;
+    } else {
+      heardEl.hidden = true;
+    }
+  }
+
+  answerEl.hidden = false;
+  answerEl.replaceChildren();
+  const label = document.createElement('span');
+  label.className = 'ttt-coach-answer-label';
+  label.textContent = 'Ah Ma:';
+  answerEl.append(label, document.createTextNode(text));
+}
+
+export function setCoachTalking(el: HTMLElement, on: boolean): void {
+  const panel = el.querySelector('.ttt-coach-panel');
+  if (panel) {
+    panel.classList.toggle('is-talking', on);
+  }
+}
+
 export function mountCoach(
   el: HTMLElement,
   voice: Voice,
   getState: () => string,
+  options: CoachPanelOptions = {},
 ): () => void {
   const panel = document.createElement('section');
   panel.className = 'ttt-coach-panel';
@@ -118,6 +157,7 @@ export function mountCoach(
     label.className = 'ttt-coach-answer-label';
     label.textContent = 'Ah Ma:';
     answerEl.append(label, document.createTextNode(reply.text));
+    options.onQuestionAsked?.(reply);
   };
 
   const safeGetState = (): string => {

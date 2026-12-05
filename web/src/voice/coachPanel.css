@@ -13,6 +13,12 @@
   color: #fff8ea;
   font-family: system-ui, -apple-system, "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif;
   pointer-events: auto;
+  transition: box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.ttt-coach-panel.is-talking {
+  border-color: #ffd866;
+  box-shadow: 0 0 0 2px rgba(245, 194, 66, 0.35), 0 0 24px rgba(245, 194, 66, 0.55), 0 8px 24px rgba(0, 0, 0, 0.45);
 }
 
 .ttt-coach-bubble {

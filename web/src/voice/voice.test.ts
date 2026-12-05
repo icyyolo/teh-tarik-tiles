@@ -362,4 +362,25 @@ describe('Voice throttling and client behavior', () => {
       { seat: 0, on: false },
     ]);
   });
+
+  it('calls /api/gemini/tts for speakText and gracefully falls back when muted or offline', async () => {
+    const spoke: Array<{ seat: number; text: string }> = [];
+    const voice = new Voice({
+      onSpeak: (seat, text) => spoke.push({ seat, text }),
+    });
+
+    fetchMock.mockResolvedValueOnce(jsonResponse({ audio: { mimeType: 'audio/wav', data: '' } }));
+    expect(await voice.speakText('Welcome to Block 88!', { seat: 0, voice: 'Aoede' })).toBe(true);
+    expect(fetchMock).toHaveBeenCalledWith('/api/gemini/tts', expect.objectContaining({ method: 'POST' }));
+    expect(spoke).toEqual([{ seat: 0, text: 'Welcome to Block 88!' }]);
+
+    // When muted, skips TTS fetch but still emits onSpeak caption.
+    await vi.advanceTimersByTimeAsync(3000);
+    voice.muted = true;
+    fetchMock.mockClear();
+    expect(await voice.speakText('Muted caption still shows.')).toBe(true);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(spoke).toHaveLength(2);
+    voice.stop();
+  });
 });
