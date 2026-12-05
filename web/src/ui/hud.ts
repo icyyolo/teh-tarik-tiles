@@ -98,7 +98,12 @@ export class HUD {
       nameEl.className = 'bot-plate-name';
       nameEl.textContent = spec.name;
 
-      card.append(windEl, nameEl);
+      const eqEl = document.createElement('span');
+      eqEl.className = 'bot-voice-bars';
+      eqEl.setAttribute('aria-hidden', 'true');
+      eqEl.innerHTML = '<i></i><i></i><i></i>';
+
+      card.append(windEl, nameEl, eqEl);
       root.append(bubbleEl, card);
       this.botPlatesRoot.append(root);
       this.botPlates.set(spec.seat, { root, windEl, bubbleEl });

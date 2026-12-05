@@ -5,11 +5,13 @@ import { playChime, playClack, playDraw, playGong } from '../audio/sfx.js';
 import { Voice } from '../voice/voice.js';
 import { planBotReaction } from './voiceBridge.js';
 import { TeachingCoach, TeachingHint } from './teaching.js';
+import { BotBanterScheduler } from './banter.js';
 
 export interface GameControllerOptions {
   voice?: Voice;
   autoStart?: boolean;
   teachingCoach?: TeachingCoach;
+  banterScheduler?: BotBanterScheduler;
   onTeachingHint?: (hint: TeachingHint) => void;
 }
 
@@ -19,6 +21,7 @@ export class GameController {
   private hud: HUD;
   private voice: Voice | null;
   private teachingCoach: TeachingCoach | null;
+  private banterScheduler: BotBanterScheduler;
   private onTeachingHint: ((hint: TeachingHint) => void) | null;
   private autoplay: boolean = false;
   private delayMs: number = 700;
@@ -33,6 +36,7 @@ export class GameController {
     this.hud = hud;
     this.voice = options.voice ?? null;
     this.teachingCoach = options.teachingCoach ?? null;
+    this.banterScheduler = options.banterScheduler ?? new BotBanterScheduler();
     this.onTeachingHint = options.onTeachingHint ?? null;
 
     const params = new URLSearchParams(window.location.search);
@@ -67,6 +71,7 @@ export class GameController {
       this.voice?.stop();
       this.hud.clearBotSpeech();
       this.teachingCoach?.resetHand();
+      this.banterScheduler.resetHand();
       this.handNumber += 1;
       this.game = new MahjongGame({ seed: Date.now() });
       (window as any).__game = this.game;
@@ -129,7 +134,8 @@ export class GameController {
       }
 
       if (this.voice && !this.autoplay) {
-        const plan = planBotReaction(e, this.game, this.handNumber);
+        const teasePlan = this.banterScheduler.maybePlanTease(e);
+        const plan = teasePlan ?? planBotReaction(e, this.game, this.handNumber);
         if (plan) {
           void this.voice.react(plan.seat, plan.event, plan.detail);
         }

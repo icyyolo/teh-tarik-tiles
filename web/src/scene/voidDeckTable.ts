@@ -501,6 +501,8 @@ export class VoidDeckTable {
   private flickerLight: PointLight | null = null;
 
   private steamPuffs: SteamPuffInstance[] = [];
+  private stoolGroups: Group[] = [];
+  private talkingSeats = new Set<number>();
   private reducedMotion = false;
   private reducedMotionQuery: MediaQueryList | null = null;
 
@@ -973,6 +975,7 @@ export class VoidDeckTable {
       stool.add(hole);
 
       this.scene.add(stool);
+      this.stoolGroups.push(stool);
     }
 
     // Corner CNY snack & teh tarik stool at (22.5, -15.5)
@@ -1649,6 +1652,11 @@ export class VoidDeckTable {
     this.hasInitialSync = true;
   }
 
+  public setSeatTalking(seat: 1 | 2 | 3, on: boolean) {
+    if (on) this.talkingSeats.add(seat);
+    else this.talkingSeats.delete(seat);
+  }
+
   public triggerComboFlash() {
     if (!this.reducedMotion) {
       this.shake = Math.max(this.shake, 0.75);
@@ -1836,6 +1844,19 @@ export class VoidDeckTable {
       puff.sprite.position.set(this.tmpSteamSample.x, this.tmpSteamSample.y, this.tmpSteamSample.z);
       puff.sprite.scale.set(this.tmpSteamSample.scale, this.tmpSteamSample.scale, 1);
       puff.material.opacity = this.tmpSteamSample.opacity;
+    }
+
+    // Subtle idle & talking bob on bot red plastic stools (seats 1..3)
+    for (let seat = 1; seat <= 3; seat++) {
+      const stool = this.stoolGroups[seat];
+      if (!stool) continue;
+      if (this.reducedMotion) {
+        stool.position.z = -7.25;
+      } else if (this.talkingSeats.has(seat)) {
+        stool.position.z = -7.25 + Math.abs(Math.sin(this.time * 7.5 + seat)) * 0.24;
+      } else {
+        stool.position.z = -7.25 + Math.sin(this.time * 1.4 + seat * 1.9) * 0.06;
+      }
     }
 
     // Expanding felt rings (discard dust motes & meld gold stamp)

@@ -32,6 +32,7 @@ const voice = new Voice({
   onTalking: (seat, on) => {
     if (seat === 1 || seat === 2 || seat === 3) {
       hud.setBotTalking(seat, on);
+      table.setSeatTalking(seat, on);
     } else if (seat === 0 && coachSlot) {
       setCoachTalking(coachSlot, on);
     }
