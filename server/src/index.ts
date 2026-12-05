@@ -1,26 +1,33 @@
 import express from 'express';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createGeminiRouter, GEMINI_CONFIG } from './gemini.js';
 
 const app = express();
-app.use(express.json({ limit: '1mb' }));
+// Cloud Run sits behind a proxy; use X-Forwarded-For so rate limits are per player.
+app.set('trust proxy', true);
+app.use(express.json({ limit: '8mb' }));
 
-// Gemini runs on Vertex AI. Auth is the Cloud Run service account (Application
-// Default Credentials); no API key is used or sent to the client.
-const GEMINI = {
-  model: process.env.GEMINI_MODEL ?? 'gemini-4-hydrogen',
-  project: process.env.GOOGLE_CLOUD_PROJECT ?? 'justbuildlah26sin-6760',
-  location: process.env.GOOGLE_CLOUD_LOCATION ?? 'global',
-};
+app.use((err: unknown, _req: express.Request, res: express.Response, next: express.NextFunction) => {
+  if (err && typeof err === 'object' && 'type' in err) {
+    const bodyErr = err as { type?: string; status?: number };
+    if (bodyErr.type === 'entity.too.large' || bodyErr.status === 413) {
+      res.status(413).json({ error: 'Request payload too large.' });
+      return;
+    }
+    if (bodyErr.type === 'entity.parse.failed' || bodyErr.status === 400) {
+      res.status(400).json({ error: 'Invalid JSON body.' });
+      return;
+    }
+  }
+  next(err);
+});
 
 app.get('/api/health', (_req, res) => {
-  res.json({ ok: true, gemini: { provider: 'vertex-ai', ...GEMINI } });
+  res.json({ ok: true, gemini: { provider: 'vertex-ai', ...GEMINI_CONFIG } });
 });
 
-// Stub Gemini routes (bot voices, voice coach). Implemented later.
-app.post('/api/gemini/:action', (req, res) => {
-  res.status(501).json({ ok: false, action: req.params.action, model: GEMINI.model, message: 'Gemini route not implemented yet' });
-});
+app.use('/api/gemini', createGeminiRouter());
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const staticDir = process.env.STATIC_DIR ?? path.resolve(here, '../../web/dist');

@@ -1,0 +1,114 @@
+.ttt-auth-root {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: system-ui, -apple-system, "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  pointer-events: auto;
+}
+
+.ttt-auth-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid #e8c35a;
+  background: linear-gradient(180deg, #c72834 0%, #b3202a 100%);
+  color: #fff8ea;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.35);
+  transition: transform 0.12s ease, filter 0.15s ease, opacity 0.15s ease;
+  white-space: nowrap;
+}
+
+.ttt-auth-btn:hover:not(:disabled) {
+  filter: brightness(1.1);
+  transform: translateY(-1px);
+}
+
+.ttt-auth-btn:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.ttt-auth-btn:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+.ttt-auth-btn:focus-visible {
+  outline: 2px solid #e8c35a;
+  outline-offset: 2px;
+}
+
+.ttt-auth-g-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #fff8ea;
+  color: #b3202a;
+  font-size: 0.78rem;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+
+.ttt-auth-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px 4px 5px;
+  border-radius: 999px;
+  background: rgba(24, 14, 16, 0.88);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgba(232, 195, 90, 0.65);
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.38);
+  color: #fff8ea;
+}
+
+.ttt-auth-avatar {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1.5px solid #e8c35a;
+  flex-shrink: 0;
+}
+
+.ttt-auth-avatar-fallback {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: #b3202a;
+  color: #e8c35a;
+  border: 1.5px solid #e8c35a;
+  font-size: 0.78rem;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.ttt-auth-name {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: #e8c35a;
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ttt-auth-signout {
+  padding: 4px 10px;
+  font-size: 0.78rem;
+  background: rgba(179, 32, 42, 0.9);
+  border-color: rgba(232, 195, 90, 0.75);
+  box-shadow: none;
+}
