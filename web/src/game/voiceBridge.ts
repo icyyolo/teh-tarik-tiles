@@ -20,9 +20,9 @@ export function pickStarterBot(handNumber: number): BotSeat {
   return (idx + 1) as BotSeat;
 }
 
-/** Build a concise natural-language summary of the human seat's table state for Ah Ma. */
-export function buildCoachStateSummary(game: MahjongGame): string {
-  const human = game.players[0];
+/** Build a concise natural-language summary of the local player's table state for Ah Ma. */
+export function buildCoachStateSummary(game: MahjongGame, viewerSeat = 0): string {
+  const human = game.players[viewerSeat] ?? game.players[0];
   const myHand = human.hand.map(tileName);
 
   // Gather discards chronologically from events when available, else concatenate seats.
@@ -72,9 +72,19 @@ export function planBotReaction(
   ev: GameEvent,
   game: MahjongGame,
   handNumber = 0,
+  botSeats?: ReadonlySet<number>,
 ): BotReactionPlan | null {
+  const isActiveBot = (seat: number): seat is BotSeat =>
+    isBotSeat(seat) && (!botSeats || botSeats.has(seat));
+  const pickAnyActiveBot = (seedIdx: number): BotSeat | null => {
+    const candidates = ([1, 2, 3] as const).filter((s) => isActiveBot(s));
+    if (candidates.length === 0) return null;
+    return candidates[Math.abs(Math.floor(seedIdx)) % candidates.length];
+  };
+
   if (ev.type === 'deal') {
-    const seat = pickStarterBot(handNumber);
+    const seat = botSeats ? pickAnyActiveBot(handNumber) : pickStarterBot(handNumber);
+    if (!seat) return null;
     const wind = WIND_NAMES[game.prevailingWind] ?? 'East';
     return {
       seat,
@@ -83,7 +93,7 @@ export function planBotReaction(
     };
   }
 
-  if (ev.type === 'discard' && isBotSeat(ev.seat) && ev.tile) {
+  if (ev.type === 'discard' && isActiveBot(ev.seat) && ev.tile) {
     return {
       seat: ev.seat,
       event: 'discard',
@@ -94,16 +104,18 @@ export function planBotReaction(
   if (ev.type === 'chow' || ev.type === 'pung' || ev.type === 'kong') {
     const actionLabel = ev.type.toUpperCase();
     const tileDesc = ev.tiles && ev.tiles.length > 0 ? tileName(ev.tiles[0]) : ev.tile ? tileName(ev.tile) : 'tiles';
-    if (isBotSeat(ev.seat)) {
+    if (isActiveBot(ev.seat)) {
       return {
         seat: ev.seat,
         event: 'claim',
         detail: `claimed ${actionLabel} with ${tileDesc}`,
       };
     }
-    // Human claimed a meld — have the discarder (if bot) or Auntie Mei comment.
-    const reactor: BotSeat =
-      game.lastDiscard && isBotSeat(game.lastDiscard.from) ? game.lastDiscard.from : 1;
+    const reactor =
+      game.lastDiscard && isActiveBot(game.lastDiscard.from)
+        ? game.lastDiscard.from
+        : pickAnyActiveBot(0);
+    if (!reactor) return null;
     return {
       seat: reactor,
       event: 'claim',
@@ -114,7 +126,7 @@ export function planBotReaction(
   if (ev.type === 'win') {
     const tai = game.result?.tai ?? 0;
     const how = game.result?.selfDrawn ? 'self-drawn' : 'on a discard';
-    if (isBotSeat(ev.seat)) {
+    if (isActiveBot(ev.seat)) {
       return {
         seat: ev.seat,
         event: 'win',
@@ -122,7 +134,11 @@ export function planBotReaction(
       };
     }
     const dealtBy = game.result?.from;
-    const reactor: BotSeat = dealtBy !== null && dealtBy !== undefined && isBotSeat(dealtBy) ? dealtBy : 1;
+    const reactor =
+      dealtBy !== null && dealtBy !== undefined && isActiveBot(dealtBy)
+        ? dealtBy
+        : pickAnyActiveBot(0);
+    if (!reactor) return null;
     return {
       seat: reactor,
       event: 'win',
@@ -131,7 +147,8 @@ export function planBotReaction(
   }
 
   if (ev.type === 'drawgame') {
-    const seat = pickStarterBot(handNumber + 1);
+    const seat = botSeats ? pickAnyActiveBot(handNumber + 1) : pickStarterBot(handNumber + 1);
+    if (!seat) return null;
     return {
       seat,
       event: 'draw',

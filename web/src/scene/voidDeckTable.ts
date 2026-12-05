@@ -505,6 +505,7 @@ export class VoidDeckTable {
   private bloomPass: UnrealBloomPass;
 
   public tilesGroup = new Group();
+  public viewerSeat = 0;
   private tileMeshes = new Map<number, TileMesh>();
   private tileSeats = new Map<number, number>();
   private tileHandIdx = new Map<number, number>();
@@ -1470,15 +1471,20 @@ export class VoidDeckTable {
     if (id !== null) this.onClickDiscard(id);
   };
 
+  private visualSeat(seat: number): number {
+    return (((seat - this.viewerSeat) % 4) + 4) % 4;
+  }
+
   private getMesh(tile: Tile, active: Set<number>, seat: number, newlyCreated: Set<number>): TileMesh {
     let m = this.tileMeshes.get(tile.id);
     if (!m) {
       m = new TileMesh(tile);
+      const vSeat = this.visualSeat(seat);
       if (this.hasInitialSync) {
-        const wall = computeWallOrigin(seat, this.tmpWallOrigin);
+        const wall = computeWallOrigin(vSeat, this.tmpWallOrigin);
         m.position.set(wall.x, wall.y, wall.z);
         m.restZ = wall.z;
-        m.quaternion.copy(seatQuat(seat, false));
+        m.quaternion.copy(seatQuat(vSeat, false));
         m.scale.setScalar(0.84);
         m.restScale = 0.84;
         newlyCreated.add(tile.id);
@@ -1517,10 +1523,11 @@ export class VoidDeckTable {
     m.settleTimer = -1;
   }
 
-  /** Place a tile in seat-local coordinates (seat 0 = bottom, x to the right, y towards the centre). */
+  /** Place a tile in seat-local coordinates (viewerSeat = bottom, x to the right, y towards the centre). */
   private place(m: TileMesh, seat: number, x: number, y: number, z: number, standing: boolean, scale: number) {
-    m.targetPos.set(x, y, z).applyAxisAngle(Z_AXIS, (seat * Math.PI) / 2);
-    m.targetQuat.copy(seatQuat(seat, standing));
+    const vSeat = this.visualSeat(seat);
+    m.targetPos.set(x, y, z).applyAxisAngle(Z_AXIS, (vSeat * Math.PI) / 2);
+    m.targetQuat.copy(seatQuat(vSeat, standing));
     m.targetScale = scale;
   }
 
@@ -1588,12 +1595,12 @@ export class VoidDeckTable {
     const active = new Set<number>();
     const newlyCreated = new Set<number>();
     this.lastDiscardId = game.phase === 'claim' && game.lastDiscard ? game.lastDiscard.tile.id : null;
-    this.humanHandIds = new Set(game.players[0].hand.map((t) => t.id));
+    this.humanHandIds = new Set((game.players[this.viewerSeat]?.hand ?? []).map((t) => t.id));
     this.tileSeats.clear();
     this.tileHandIdx.clear();
 
     game.players.forEach((player, seat) => {
-      const human = seat === 0;
+      const human = seat === this.viewerSeat;
       const handScale = human ? 1 : 0.8;
       const step = TILE_WIDTH * handScale * 1.03;
       const n = player.hand.length;
@@ -1682,7 +1689,7 @@ export class VoidDeckTable {
       } else if (ev.type === 'chow' || ev.type === 'pung' || ev.type === 'kong') {
         this.lanternSwingAmp = Math.max(this.lanternSwingAmp, 0.16);
         if (!this.reducedMotion) this.shake = Math.max(this.shake, 0.55);
-        const pos = new Vector3(-6, -12.0, 0.04).applyAxisAngle(Z_AXIS, (ev.seat * Math.PI) / 2);
+        const pos = new Vector3(-6, -12.0, 0.04).applyAxisAngle(Z_AXIS, (this.visualSeat(ev.seat) * Math.PI) / 2);
         this.spawnRing(pos.x, pos.y, pos.z, 0xf5c242, 1.1, 4.2, 0.65, 0.85);
       } else if (ev.type === 'win') {
         this.lanternSwingAmp = Math.max(this.lanternSwingAmp, 0.18);
@@ -1698,9 +1705,11 @@ export class VoidDeckTable {
     this.hasInitialSync = true;
   }
 
-  public setSeatTalking(seat: 1 | 2 | 3, on: boolean) {
-    if (on) this.talkingSeats.add(seat);
-    else this.talkingSeats.delete(seat);
+  public setSeatTalking(seat: number, on: boolean) {
+    const vSeat = this.visualSeat(seat);
+    if (vSeat === 0) return;
+    if (on) this.talkingSeats.add(vSeat);
+    else this.talkingSeats.delete(vSeat);
   }
 
   /** Apply unlocked procedural cosmetics (tile backs, table felt, lantern styles) live. */
@@ -1992,12 +2001,12 @@ export class VoidDeckTable {
 
     this.updateCamera(this.time);
 
-    // Hover: raycast only against the human hand
+    // Hover: raycast only against the local viewer's hand
     let hovered: TileMesh | null = null;
     if (isHumanDiscardPhase) {
       this.raycaster.setFromCamera(this.mouse, this.camera);
       this.raycastHandMeshes.length = 0;
-      const handTiles = game.players[0].hand;
+      const handTiles = game.players[this.viewerSeat]?.hand ?? [];
       for (let i = 0; i < handTiles.length; i++) {
         const tm = this.tileMeshes.get(handTiles[i].id);
         if (tm) this.raycastHandMeshes.push(tm.mesh);

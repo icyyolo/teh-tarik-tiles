@@ -37,8 +37,10 @@ export class HUD {
   private comboFlash = document.getElementById('combo-flash')!;
   private resultPanel = document.getElementById('result-panel')!;
   private bannerHideTimer: ReturnType<typeof setTimeout> | null = null;
-  private botPlates = new Map<1 | 2 | 3, { root: HTMLElement; windEl: HTMLElement; bubbleEl: HTMLElement }>();
+  private botPlates = new Map<1 | 2 | 3, { root: HTMLElement; windEl: HTMLElement; nameEl: HTMLElement; bubbleEl: HTMLElement }>();
   private botSpeechTimers = new Map<1 | 2 | 3, ReturnType<typeof setTimeout>>();
+  private viewerSeat = 0;
+  private seatNames: string[] = ['You', 'Auntie Mei', 'Uncle Lim', 'Ah Boy'];
 
   public onClaimDecision: ((claim: Claim) => void) | null = null;
   public onPlayAgain: (() => void) | null = null;
@@ -106,15 +108,39 @@ export class HUD {
       card.append(windEl, nameEl, eqEl);
       root.append(bubbleEl, card);
       this.botPlatesRoot.append(root);
-      this.botPlates.set(spec.seat, { root, windEl, bubbleEl });
+      this.botPlates.set(spec.seat, { root, windEl, nameEl, bubbleEl });
     }
   }
 
-  public showBotSpeech(seat: 1 | 2 | 3, text: string, durationMs = 3000) {
-    const plate = this.botPlates.get(seat);
+  private visualSlot(seat: number): 1 | 2 | 3 | null {
+    const v = (((seat - this.viewerSeat) % 4) + 4) % 4;
+    if (v === 1 || v === 2 || v === 3) return v;
+    return null;
+  }
+
+  public setSeatContext(viewerSeat: number, names: readonly string[]) {
+    this.viewerSeat = viewerSeat;
+    this.seatNames = [
+      names[0] ?? 'You',
+      names[1] ?? 'Auntie Mei',
+      names[2] ?? 'Uncle Lim',
+      names[3] ?? 'Ah Boy',
+    ];
+    for (const vSlot of [1, 2, 3] as const) {
+      const plate = this.botPlates.get(vSlot);
+      if (!plate) continue;
+      const absSeat = (this.viewerSeat + vSlot) % 4;
+      plate.nameEl.textContent = this.seatNames[absSeat];
+    }
+  }
+
+  public showBotSpeech(seat: number, text: string, durationMs = 3000) {
+    const slot = this.visualSlot(seat);
+    if (!slot) return;
+    const plate = this.botPlates.get(slot);
     if (!plate) return;
 
-    const existing = this.botSpeechTimers.get(seat);
+    const existing = this.botSpeechTimers.get(slot);
     if (existing) clearTimeout(existing);
 
     plate.bubbleEl.textContent = text;
@@ -125,34 +151,41 @@ export class HUD {
 
     const holdMs = Math.max(durationMs + 450, 2800);
     const timer = setTimeout(() => {
-      this.hideBotSpeech(seat);
+      this.hideBotSpeech(slot);
     }, holdMs);
-    this.botSpeechTimers.set(seat, timer);
+    this.botSpeechTimers.set(slot, timer);
   }
 
-  public hideBotSpeech(seat: 1 | 2 | 3) {
-    const existing = this.botSpeechTimers.get(seat);
+  public hideBotSpeech(slot: 1 | 2 | 3) {
+    const existing = this.botSpeechTimers.get(slot);
     if (existing) {
       clearTimeout(existing);
-      this.botSpeechTimers.delete(seat);
+      this.botSpeechTimers.delete(slot);
     }
-    const plate = this.botPlates.get(seat);
+    const plate = this.botPlates.get(slot);
     if (!plate) return;
     plate.bubbleEl.classList.remove('is-visible');
     plate.bubbleEl.classList.add('hidden');
   }
 
-  public setBotTalking(seat: 1 | 2 | 3, on: boolean) {
-    const plate = this.botPlates.get(seat);
+  public setBotTalking(seat: number, on: boolean) {
+    const slot = this.visualSlot(seat);
+    if (!slot) return;
+    const plate = this.botPlates.get(slot);
     if (!plate) return;
     plate.root.classList.toggle('is-talking', on);
   }
 
   public clearBotSpeech() {
-    for (const seat of [1, 2, 3] as const) {
-      this.hideBotSpeech(seat);
-      this.setBotTalking(seat, false);
+    for (const slot of [1, 2, 3] as const) {
+      this.hideBotSpeech(slot);
+      const plate = this.botPlates.get(slot);
+      plate?.root.classList.remove('is-talking');
     }
+  }
+
+  public setStatusText(text: string) {
+    this.statusLine.textContent = text;
   }
 
   private syncMuteButton(muted: boolean) {
@@ -173,24 +206,28 @@ export class HUD {
 
   public update(game: MahjongGame) {
     // Turn Indicator
-    const names = ['You', 'Auntie Mei', 'Uncle Lim', 'Ah Boy'];
+    const names = this.seatNames;
     const winds = ['East', 'South', 'West', 'North'];
     const windChars = ['東', '南', '西', '北'];
     let turnHtml = '';
     for (let i = 0; i < 4; i++) {
       const p = game.players[i];
       const active = game.turn === i ? 'active-seat' : '';
-      turnHtml += `<span class="${active}">${names[i]} (${winds[p.seatWind]})</span>`;
+      const label = i === this.viewerSeat ? `${names[i]} (You)` : names[i];
+      const display = names[i] === 'You' && i === this.viewerSeat ? 'You' : label;
+      turnHtml += `<span class="${active}">${display} (${winds[p.seatWind]})</span>`;
       if (i < 3) turnHtml += ' | ';
     }
     this.turnIndicator.innerHTML = turnHtml;
 
-    // Update bot nameplates wind + active turn state
-    for (const seat of [1, 2, 3] as const) {
-      const plate = this.botPlates.get(seat);
+    // Update floating nameplates relative to viewerSeat
+    for (const vSlot of [1, 2, 3] as const) {
+      const plate = this.botPlates.get(vSlot);
       if (!plate) continue;
-      plate.windEl.textContent = windChars[game.players[seat].seatWind] ?? '南';
-      plate.root.classList.toggle('is-active', game.phase !== 'ended' && game.turn === seat);
+      const absSeat = (this.viewerSeat + vSlot) % 4;
+      plate.windEl.textContent = windChars[game.players[absSeat].seatWind] ?? '南';
+      plate.nameEl.textContent = names[absSeat];
+      plate.root.classList.toggle('is-active', game.phase !== 'ended' && game.turn === absSeat);
     }
 
     // Tiles left
@@ -200,8 +237,8 @@ export class HUD {
     if (game.phase === 'ended') {
       this.statusLine.textContent = 'Hand Ended';
     } else if (game.phase === 'discard') {
-      if (game.turn === 0) {
-        this.statusLine.textContent = 'Your turn — click a tile to discard';
+      if (game.turn === this.viewerSeat) {
+        this.statusLine.textContent = 'Your turn — tap a tile to discard';
       } else {
         this.statusLine.textContent = `${names[game.turn]} is thinking...`;
       }
@@ -271,12 +308,14 @@ export class HUD {
     }, 1150);
   }
 
-  public showResult(game: MahjongGame) {
+  public showResult(game: MahjongGame, playAgainLabel = 'PLAY AGAIN') {
     this.resultPanel.classList.remove('hidden');
     const title = document.getElementById('result-title')!;
     const list = document.getElementById('result-tai-list')!;
     const total = document.getElementById('result-total')!;
-    const names = ['You', 'Auntie Mei', 'Uncle Lim', 'Ah Boy'];
+    const playBtn = document.getElementById('play-again-btn') as HTMLButtonElement | null;
+    if (playBtn) playBtn.textContent = playAgainLabel;
+    const names = this.seatNames;
 
     if (game.result?.reason === 'draw') {
       title.textContent = 'Draw Game — Wall ran out';
@@ -287,7 +326,7 @@ export class HUD {
       const winner = r.winner!;
       const how = r.selfDrawn ? 'self-drawn' : `on ${names[r.from!]}'s discard`;
       const tile = r.winningTile ? tileName(r.winningTile) : '';
-      title.innerHTML = `${winner === 0 ? 'You win!' : `${names[winner]} wins!`}<div class="result-sub">${tile} ${how}</div>`;
+      title.innerHTML = `${winner === this.viewerSeat ? 'You win!' : `${names[winner]} wins!`}<div class="result-sub">${tile} ${how}</div>`;
 
       list.innerHTML = '';
       if (r.items.length === 0) {

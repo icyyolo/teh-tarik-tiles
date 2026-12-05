@@ -36,6 +36,7 @@ export function markIntroHeard(storage?: Pick<Storage, 'setItem'>): void {
 export interface TitleScreenOptions {
   voice: Voice;
   onPlay: (firstVisit: boolean) => void;
+  onPlayWithFriends?: () => void;
   introScript?: string;
 }
 
@@ -100,6 +101,14 @@ export function mountTitleScreen(el: HTMLElement, options: TitleScreenOptions): 
   playBtn.id = 'title-play-btn';
   playBtn.textContent = 'Sit Down & Play';
 
+  let friendsBtn: HTMLButtonElement | null = null;
+  if (options.onPlayWithFriends) {
+    friendsBtn = document.createElement('button');
+    friendsBtn.type = 'button';
+    friendsBtn.className = 'ttt-title-friends-btn';
+    friendsBtn.textContent = 'Play with Friends (4-Letter Code)';
+  }
+
   const authWrap = document.createElement('div');
   authWrap.className = 'ttt-title-auth';
 
@@ -111,7 +120,11 @@ export function mountTitleScreen(el: HTMLElement, options: TitleScreenOptions): 
   guestNote.textContent = 'Guest play works right away — sign in to save your CNY rewards.';
 
   authWrap.append(authSlot, guestNote);
-  actions.append(playBtn, authWrap);
+  if (friendsBtn) {
+    actions.append(playBtn, friendsBtn, authWrap);
+  } else {
+    actions.append(playBtn, authWrap);
+  }
 
   card.append(badge, heading, pitch, guide, actions);
   el.replaceChildren(card);
@@ -142,12 +155,18 @@ export function mountTitleScreen(el: HTMLElement, options: TitleScreenOptions): 
     onPlay(firstVisit);
   };
 
+  const onFriendsClick = () => {
+    options.onPlayWithFriends?.();
+  };
+
   listenBtn.addEventListener('click', onListenClick);
   playBtn.addEventListener('click', onPlayClick);
+  friendsBtn?.addEventListener('click', onFriendsClick);
 
   return () => {
     listenBtn.removeEventListener('click', onListenClick);
     playBtn.removeEventListener('click', onPlayClick);
+    friendsBtn?.removeEventListener('click', onFriendsClick);
     unmountAuth();
     el.replaceChildren();
     el.classList.add('hidden');

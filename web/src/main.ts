@@ -2,6 +2,7 @@ import { VoidDeckTable } from './scene/voidDeckTable.js';
 import { HUD } from './ui/hud.js';
 import { mountTitleScreen } from './ui/titleScreen.js';
 import { mountPassPanel, PassPanelHandle } from './ui/passPanel.js';
+import { mountRoomModal, RoomModalHandle } from './ui/roomModal.js';
 import { GameController } from './game/controller.js';
 import { buildCoachStateSummary } from './game/voiceBridge.js';
 import { TeachingCoach } from './game/teaching.js';
@@ -10,6 +11,8 @@ import { mountCoach, setCoachTalking, showCoachSpokenLine } from './voice/coachP
 import { mountSignIn, onUser } from './auth/auth.js';
 import { AwardXpResult, getAhMaVoiceLine } from './progression/battlePass.js';
 import { BattlePassStore } from './progression/storage.js';
+import { RoomClient } from './multiplayer/roomClient.js';
+import { normalizeRoomCode } from './multiplayer/roomLogic.js';
 
 const canvas = document.getElementById('three-canvas') as HTMLCanvasElement;
 const coachSlot = document.getElementById('coach-slot');
@@ -17,15 +20,21 @@ const authTopbar = document.getElementById('auth-topbar');
 const titleOverlay = document.getElementById('title-overlay');
 const passSlot = document.getElementById('pass-slot');
 const passOverlay = document.getElementById('pass-overlay');
+const roomSlot = document.getElementById('room-slot');
+const roomOverlay = document.getElementById('room-overlay');
 const xpToast = document.getElementById('xp-toast');
 
-const isAutoplay = new URLSearchParams(window.location.search).get('autoplay') === '1';
+const urlParams = new URLSearchParams(window.location.search);
+const isAutoplay = urlParams.get('autoplay') === '1';
+const inviteRoomCode = normalizeRoomCode(urlParams.get('room') ?? '');
 
 const table = new VoidDeckTable(canvas);
 const hud = new HUD();
 const teachingCoach = new TeachingCoach();
 const passStore = new BattlePassStore();
+const roomClient = new RoomClient();
 let passPanel: PassPanelHandle | null = null;
+let roomModal: RoomModalHandle | null = null;
 let pendingAhMaTag: string | undefined;
 
 const voice = new Voice({
@@ -65,13 +74,14 @@ function notifyXpAward(award: AwardXpResult, label: string) {
 const controller = new GameController(table, hud, {
   voice,
   teachingCoach,
+  roomClient,
   onTeachingHint: () => {
     pendingAhMaTag = "Ah Ma's Tip";
   },
-  onHandEnded: (result) => {
+  onHandEnded: (result, viewerSeat) => {
     if (isAutoplay) return;
     const finishAward = passStore.award('finishHand');
-    if (result.reason === 'win' && result.winner === 0) {
+    if (result.reason === 'win' && result.winner === viewerSeat) {
       const winAward = passStore.award('winHand');
       const totalAdded = finishAward.xpAdded + winAward.xpAdded;
       const unlocked = [...finishAward.newlyUnlocked, ...winAward.newlyUnlocked];
@@ -83,7 +93,6 @@ const controller = new GameController(table, hud, {
       } else {
         passPanel?.showXpToast(`+${totalAdded} XP · Winning Hand!`, true);
       }
-      // Ah Ma celebrates with your equipped cheer voice line!
       const cheer = getAhMaVoiceLine(passStore.getState().equipped.ahMaLine);
       pendingAhMaTag = 'Ah Ma Celebrates';
       void voice.speakText(cheer, { seat: 0, voice: 'Aoede', priority: true });
@@ -95,7 +104,7 @@ const controller = new GameController(table, hud, {
 });
 
 if (coachSlot) {
-  mountCoach(coachSlot, voice, () => buildCoachStateSummary(controller.game), {
+  mountCoach(coachSlot, voice, () => buildCoachStateSummary(controller.game, controller.viewerSeat), {
     hintsEnabled: () => teachingCoach.enabled,
     onToggleHints: (enabled) => {
       teachingCoach.enabled = enabled;
@@ -109,6 +118,12 @@ if (coachSlot) {
 
 if (passSlot && passOverlay && xpToast) {
   passPanel = mountPassPanel(passSlot, passOverlay, xpToast, passStore, voice);
+}
+
+if (roomSlot && roomOverlay) {
+  roomModal = mountRoomModal(roomSlot, roomOverlay, roomClient, () => {
+    titleOverlay?.classList.add('hidden');
+  });
 }
 
 if (authTopbar) {
@@ -126,21 +141,23 @@ if (titleOverlay && !isAutoplay) {
     onPlay: () => {
       controller.start();
     },
+    onPlayWithFriends: () => {
+      roomModal?.open(inviteRoomCode || undefined);
+    },
   });
+  if (inviteRoomCode.length === 4) {
+    roomModal?.open(inviteRoomCode);
+  }
 }
 
 (window as any).__table = table;
 (window as any).__voice = voice;
 (window as any).__pass = passStore;
+(window as any).__room = roomClient;
 
 function animate() {
   requestAnimationFrame(animate);
-  const isHumanDiscardPhase =
-    controller.isStarted() &&
-    controller.game.phase === 'discard' &&
-    controller.game.turn === 0 &&
-    !isAutoplay;
-  table.render(controller.game, isHumanDiscardPhase);
+  table.render(controller.game, controller.isLocalDiscardTurn());
 }
 
 animate();
