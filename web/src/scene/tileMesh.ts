@@ -1,6 +1,24 @@
-import { BoxGeometry, Mesh, MeshStandardMaterial, Group, EdgesGeometry, LineSegments, LineBasicMaterial, Color, Quaternion, Vector3 } from 'three';
+import {
+  BoxGeometry,
+  Color,
+  EdgesGeometry,
+  Group,
+  LineBasicMaterial,
+  LineSegments,
+  Mesh,
+  MeshPhysicalMaterial,
+  Quaternion,
+  Vector3,
+} from 'three';
 import { Tile } from '../engine/index.js';
-import { getTileTexture, tileBackTexture } from './tileTextures.js';
+import {
+  getTileTexture,
+  tileBackTexture,
+  tileSideNegXTexture,
+  tileSideNegYTexture,
+  tileSidePosXTexture,
+  tileSidePosYTexture,
+} from './tileTextures.js';
 import { FlightKind, HoverSpringState } from './motion.js';
 
 const TILE_WIDTH = 2;
@@ -21,9 +39,42 @@ export const suitGlowColors: Record<Tile['suit'], number> = {
   animal: 0xffd166,
 };
 
-// Shared materials: warm ivory body and deep jade back; face uses shared CanvasTexture with per-tile material for hover emissive lift.
-const bodyMaterial = new MeshStandardMaterial({ color: 0xf5efe0, roughness: 0.32, metalness: 0.05 });
-const backMaterial = new MeshStandardMaterial({ map: tileBackTexture, roughness: 0.3, metalness: 0.08 });
+// Shared glossy acrylic materials: two-tone laminated ivory/coloured sides & rich acrylic back
+const sidePosXMat = new MeshPhysicalMaterial({
+  map: tileSidePosXTexture,
+  roughness: 0.24,
+  metalness: 0.04,
+  clearcoat: 0.55,
+  clearcoatRoughness: 0.18,
+});
+const sideNegXMat = new MeshPhysicalMaterial({
+  map: tileSideNegXTexture,
+  roughness: 0.24,
+  metalness: 0.04,
+  clearcoat: 0.55,
+  clearcoatRoughness: 0.18,
+});
+const sidePosYMat = new MeshPhysicalMaterial({
+  map: tileSidePosYTexture,
+  roughness: 0.24,
+  metalness: 0.04,
+  clearcoat: 0.55,
+  clearcoatRoughness: 0.18,
+});
+const sideNegYMat = new MeshPhysicalMaterial({
+  map: tileSideNegYTexture,
+  roughness: 0.24,
+  metalness: 0.04,
+  clearcoat: 0.55,
+  clearcoatRoughness: 0.18,
+});
+const backMaterial = new MeshPhysicalMaterial({
+  map: tileBackTexture,
+  roughness: 0.2,
+  metalness: 0.06,
+  clearcoat: 0.65,
+  clearcoatRoughness: 0.14,
+});
 
 const GOLD_HIGHLIGHT = new Color(0xffd166);
 const WARM_FACE_EMISSIVE = new Color(0xffca66);
@@ -59,21 +110,30 @@ export class TileMesh extends Group {
   public flight: TileFlight | null = null;
   public settleTimer = -1;
 
-  private faceMat: MeshStandardMaterial;
+  private faceMat: MeshPhysicalMaterial;
   private faceEmissive = 0;
 
   constructor(tile: Tile) {
     super();
     this.tile = tile;
-    this.faceMat = new MeshStandardMaterial({
+    this.faceMat = new MeshPhysicalMaterial({
       map: getTileTexture(tile),
-      roughness: 0.42,
-      metalness: 0.0,
+      roughness: 0.26,
+      metalness: 0.02,
+      clearcoat: 0.5,
+      clearcoatRoughness: 0.2,
       emissive: WARM_FACE_EMISSIVE.clone(),
       emissiveIntensity: 0,
     });
     // BoxGeometry groups: +x, -x, +y, -y, +z (face), -z (back)
-    this.mesh = new Mesh(tileGeometry, [bodyMaterial, bodyMaterial, bodyMaterial, bodyMaterial, this.faceMat, backMaterial]);
+    this.mesh = new Mesh(tileGeometry, [
+      sidePosXMat,
+      sideNegXMat,
+      sidePosYMat,
+      sideNegYMat,
+      this.faceMat,
+      backMaterial,
+    ]);
     this.add(this.mesh);
 
     const mat = new LineBasicMaterial({
