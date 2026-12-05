@@ -117,7 +117,9 @@ if (coachSlot) {
 }
 
 if (passSlot && passOverlay && xpToast) {
-  passPanel = mountPassPanel(passSlot, passOverlay, xpToast, passStore, voice);
+  passPanel = mountPassPanel(passSlot, passOverlay, xpToast, passStore, voice, (avatarId) => {
+    table.setPlayerAvatar(avatarId);
+  });
 }
 
 if (roomSlot && roomOverlay) {
@@ -143,6 +145,9 @@ if (titleOverlay && !isAutoplay) {
     },
     onPlayWithFriends: () => {
       roomModal?.open(inviteRoomCode || undefined);
+    },
+    onSelectAvatar: (avatarId) => {
+      table.setPlayerAvatar(avatarId);
     },
   });
   if (inviteRoomCode.length === 4) {

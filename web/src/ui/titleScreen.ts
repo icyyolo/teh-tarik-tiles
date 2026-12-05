@@ -1,6 +1,12 @@
 import './titleScreen.css';
 import { mountSignIn } from '../auth/auth.js';
 import type { Voice } from '../voice/voice.js';
+import {
+  PLAYER_AVATARS,
+  PlayerAvatarId,
+  loadSavedPlayerAvatar,
+  savePlayerAvatar,
+} from '../scene/characters.js';
 
 export const INTRO_STORAGE_KEY = 'ttt-intro-heard';
 
@@ -37,6 +43,7 @@ export interface TitleScreenOptions {
   voice: Voice;
   onPlay: (firstVisit: boolean) => void;
   onPlayWithFriends?: () => void;
+  onSelectAvatar?: (avatarId: PlayerAvatarId) => void;
   introScript?: string;
 }
 
@@ -92,6 +99,47 @@ export function mountTitleScreen(el: HTMLElement, options: TitleScreenOptions): 
 
   guide.append(guideHead, list);
 
+  // Selectable player character picker (controls your animated 3D sleeve & hand when throwing tiles)
+  const avatarBox = document.createElement('div');
+  avatarBox.className = 'ttt-title-avatars';
+
+  const avatarLabel = document.createElement('div');
+  avatarLabel.className = 'ttt-title-avatar-label';
+  avatarLabel.textContent = 'Choose Your Character (3D Throwing Hand)';
+
+  const avatarRow = document.createElement('div');
+  avatarRow.className = 'ttt-title-avatar-row';
+
+  let selectedAvatar: PlayerAvatarId = loadSavedPlayerAvatar();
+  const avatarBtns: HTMLButtonElement[] = [];
+
+  const syncAvatarSelection = () => {
+    for (const b of avatarBtns) {
+      const isSelected = b.dataset.avatarId === selectedAvatar;
+      b.classList.toggle('is-selected', isSelected);
+      b.setAttribute('aria-pressed', String(isSelected));
+    }
+  };
+
+  for (const av of PLAYER_AVATARS) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'ttt-avatar-chip';
+    btn.dataset.avatarId = av.id;
+    btn.title = av.tagline;
+    btn.innerHTML = `<span class="ttt-avatar-swatch" style="background:${av.swatchHex};border-color:${av.accentHex}"></span><span>${av.name}</span>`;
+    btn.addEventListener('click', () => {
+      selectedAvatar = av.id;
+      savePlayerAvatar(av.id);
+      syncAvatarSelection();
+      options.onSelectAvatar?.(av.id);
+    });
+    avatarBtns.push(btn);
+    avatarRow.append(btn);
+  }
+  syncAvatarSelection();
+  avatarBox.append(avatarLabel, avatarRow);
+
   const actions = document.createElement('div');
   actions.className = 'ttt-title-actions';
 
@@ -126,7 +174,7 @@ export function mountTitleScreen(el: HTMLElement, options: TitleScreenOptions): 
     actions.append(playBtn, authWrap);
   }
 
-  card.append(badge, heading, pitch, guide, actions);
+  card.append(badge, heading, pitch, guide, avatarBox, actions);
   el.replaceChildren(card);
 
   const unmountAuth = mountSignIn(authSlot);

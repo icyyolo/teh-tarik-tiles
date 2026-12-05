@@ -12,8 +12,16 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { MahjongGame, Tile } from '../engine/index.js';
-import { TileMesh, TILE_WIDTH, TILE_HEIGHT, TILE_DEPTH } from './tileMesh.js';
+import { TileMesh } from './tileMesh.js';
 import { setTileBackStyle } from './tileTextures.js';
+import { computeSeatTileSlots } from './tableLayout.js';
+import {
+  BotCharacterId,
+  PlayerAvatarId,
+  PlayerHandRig,
+  SeatedCharacter,
+  loadSavedPlayerAvatar,
+} from './characters.js';
 import type { EquippedCosmetics, LanternStyleId, TableFeltId } from '../progression/battlePass.js';
 import {
   HDB_WINDOW_COLORS,
@@ -549,6 +557,8 @@ export class VoidDeckTable {
 
   private steamPuffs: SteamPuffInstance[] = [];
   private stoolGroups: Group[] = [];
+  private seatedChars = new Map<1 | 2 | 3, SeatedCharacter>();
+  private playerHand!: PlayerHandRig;
   private talkingSeats = new Set<number>();
   private reducedMotion = false;
   private reducedMotionQuery: MediaQueryList | null = null;
@@ -1025,6 +1035,31 @@ export class VoidDeckTable {
       this.scene.add(stool);
       this.stoolGroups.push(stool);
     }
+
+    // Stylized procedural 3D characters seated on the 3 opponent red stools (visual seats 1, 2, 3)
+    const charSpecs: Array<{
+      vSeat: 1 | 2 | 3;
+      kind: BotCharacterId;
+      x: number;
+      y: number;
+      rotZ: number;
+      phase: number;
+    }> = [
+      { vSeat: 1, kind: 'auntie-mei', x: 23.4, y: 0, rotZ: Math.PI / 2, phase: 0.4 },
+      { vSeat: 2, kind: 'uncle-lim', x: 0, y: 23.4, rotZ: Math.PI, phase: 2.1 },
+      { vSeat: 3, kind: 'ah-boy', x: -23.4, y: 0, rotZ: -Math.PI / 2, phase: 3.8 },
+    ];
+    for (const spec of charSpecs) {
+      const ch = new SeatedCharacter(spec.kind, spec.phase);
+      ch.root.position.set(spec.x, spec.y, -4.0);
+      ch.root.rotation.z = spec.rotZ;
+      this.scene.add(ch.root);
+      this.seatedChars.set(spec.vSeat, ch);
+    }
+
+    // First-person stylized player hand & sleeve that reaches in to flick-throw tiles
+    this.playerHand = new PlayerHandRig(loadSavedPlayerAvatar());
+    this.scene.add(this.playerHand.root);
 
     // Corner CNY snack & teh tarik stool at (22.5, -15.5)
     const snackGroup = new Group();
@@ -1597,76 +1632,36 @@ export class VoidDeckTable {
 
     game.players.forEach((player, seat) => {
       const human = seat === this.viewerSeat;
-      const handScale = human ? 1 : 0.8;
-      const step = TILE_WIDTH * handScale * 1.03;
-      const n = player.hand.length;
       const drawnId = game.turn === seat ? game.lastDrawn?.id : undefined;
-      const hasDrawn = drawnId !== undefined && player.hand.some((t) => t.id === drawnId);
-      const rowLen = n + (hasDrawn ? 0.6 : 0);
-      let i = 0;
-      const ordered = hasDrawn
-        ? [...player.hand.filter((t) => t.id !== drawnId), player.hand.find((t) => t.id === drawnId)!]
-        : player.hand;
-      for (const tile of ordered) {
-        const m = this.getMesh(tile, active, seat, newlyCreated);
-        const gap = hasDrawn && tile.id === drawnId ? 0.6 : 0;
-        const x = (i + gap - (rowLen - 1) / 2) * step;
-        this.placeWithMotion(
-          m,
-          seat,
-          x,
-          human ? -17 : -15.8,
-          (TILE_HEIGHT * handScale) / 2,
-          true,
-          handScale,
-          newlyCreated,
-          discardIds,
-          meldIds,
-        );
-        m.userData.handX = x;
-        this.tileSeats.set(tile.id, seat);
-        this.tileHandIdx.set(tile.id, i);
-        i++;
-      }
-
-      // Exposed melds + bonus tiles: flat, face-up, a row in front of the hand
-      const ms = 0.82;
-      const mstep = TILE_WIDTH * ms * 1.02;
-      let mx = -14.2;
-      for (const meld of player.melds) {
-        for (const tile of meld.tiles) {
-          const m = this.getMesh(tile, active, seat, newlyCreated);
-          this.placeWithMotion(m, seat, mx, -12.0, (TILE_DEPTH * ms) / 2, false, ms, newlyCreated, discardIds, meldIds);
-          mx += mstep;
-        }
-        mx += mstep * 0.4;
-      }
-      let bx = 14.5;
-      for (const tile of player.bonus) {
-        const m = this.getMesh(tile, active, seat, newlyCreated);
-        this.placeWithMotion(m, seat, bx, -12.0, (TILE_DEPTH * 0.6) / 2, false, 0.6, newlyCreated, discardIds, meldIds);
-        bx -= TILE_WIDTH * 0.62;
-      }
-
-      // Discards: 7 per row, larger tiles, rows from y = -9.3 inward so the four pools fill the felt
-      const ds = 0.86;
-      player.discards.forEach((tile, idx) => {
-        const m = this.getMesh(tile, active, seat, newlyCreated);
-        const c = idx % 7;
-        const r = Math.floor(idx / 7);
-        this.placeWithMotion(
-          m,
-          seat,
-          (c - 3) * TILE_WIDTH * ds * 1.04,
-          -9.3 + r * TILE_HEIGHT * ds * 1.03,
-          (TILE_DEPTH * ds) / 2,
-          false,
-          ds,
-          newlyCreated,
-          discardIds,
-          meldIds,
-        );
+      const slots = computeSeatTileSlots({
+        hand: player.hand,
+        melds: player.melds,
+        bonus: player.bonus,
+        discards: player.discards,
+        isViewer: human,
+        drawnTileId: drawnId,
       });
+
+      for (const slot of slots) {
+        const m = this.getMesh(slot.tile, active, seat, newlyCreated);
+        this.placeWithMotion(
+          m,
+          seat,
+          slot.x,
+          slot.y,
+          slot.z,
+          slot.standing,
+          slot.scale,
+          newlyCreated,
+          discardIds,
+          meldIds,
+        );
+        if (slot.handIndex !== undefined) {
+          m.userData.handX = slot.x;
+          this.tileSeats.set(slot.tile.id, seat);
+          this.tileHandIdx.set(slot.tile.id, slot.handIndex);
+        }
+      }
     });
 
     for (const [id, mesh] of this.tileMeshes.entries()) {
@@ -1680,13 +1675,26 @@ export class VoidDeckTable {
     // Trigger signature scene animations for newly observed game events
     for (let i = this.seenEventCount; i < game.events.length; i++) {
       const ev = game.events[i];
+      const vSeat = this.visualSeat(ev.seat);
       if (ev.type === 'discard' && ev.tile) {
         this.pendingLandingIds.add(ev.tile.id);
+        const tileMesh = this.tileMeshes.get(ev.tile.id);
+        if (vSeat === 0 && tileMesh) {
+          const fromPos = tileMesh.flight ? tileMesh.flight.startPos : tileMesh.position;
+          this.playerHand.triggerThrow(fromPos, tileMesh.targetPos);
+        } else if (vSeat === 1 || vSeat === 2 || vSeat === 3) {
+          this.seatedChars.get(vSeat)?.triggerThrow();
+        }
       } else if (ev.type === 'chow' || ev.type === 'pung' || ev.type === 'kong') {
         this.lanternSwingAmp = Math.max(this.lanternSwingAmp, 0.16);
         if (!this.reducedMotion) this.shake = Math.max(this.shake, 0.55);
-        const pos = new Vector3(-6, -12.0, 0.04).applyAxisAngle(Z_AXIS, (this.visualSeat(ev.seat) * Math.PI) / 2);
+        const pos = new Vector3(-6, -13.9, 0.04).applyAxisAngle(Z_AXIS, (vSeat * Math.PI) / 2);
         this.spawnRing(pos.x, pos.y, pos.z, 0xf5c242, 1.1, 4.2, 0.65, 0.85);
+        if (vSeat === 0) {
+          this.playerHand.triggerThrow(new Vector3(-1, -16.8, 1.6), new Vector3(-4, -13.9, 1.0));
+        } else if (vSeat === 1 || vSeat === 2 || vSeat === 3) {
+          this.seatedChars.get(vSeat)?.triggerThrow();
+        }
       } else if (ev.type === 'win') {
         this.lanternSwingAmp = Math.max(this.lanternSwingAmp, 0.18);
         this.lightSurge = 1.0;
@@ -1706,6 +1714,14 @@ export class VoidDeckTable {
     if (vSeat === 0) return;
     if (on) this.talkingSeats.add(vSeat);
     else this.talkingSeats.delete(vSeat);
+    if (vSeat === 1 || vSeat === 2 || vSeat === 3) {
+      const ch = this.seatedChars.get(vSeat);
+      if (ch) ch.talking = on;
+    }
+  }
+
+  public setPlayerAvatar(avatarId: PlayerAvatarId) {
+    this.playerHand.setAvatar(avatarId);
   }
 
   /** Apply unlocked procedural cosmetics (tile backs, table felt, lantern styles) live. */
@@ -1937,7 +1953,7 @@ export class VoidDeckTable {
       puff.material.opacity = this.tmpSteamSample.opacity;
     }
 
-    // Subtle idle & talking bob on bot red plastic stools (seats 1..3)
+    // Subtle idle & talking bob on bot red plastic stools + seated 3D character animations
     for (let seat = 1; seat <= 3; seat++) {
       const stool = this.stoolGroups[seat];
       if (!stool) continue;
@@ -1947,6 +1963,11 @@ export class VoidDeckTable {
         stool.position.z = -7.25 + Math.abs(Math.sin(this.time * 7.5 + seat)) * 0.24;
       } else {
         stool.position.z = -7.25 + Math.sin(this.time * 1.4 + seat * 1.9) * 0.06;
+      }
+      const ch = this.seatedChars.get(seat as 1 | 2 | 3);
+      if (ch) {
+        ch.root.position.z = stool.position.z + 3.25;
+        ch.update(this.time, dt, this.reducedMotion);
       }
     }
 
@@ -2015,6 +2036,8 @@ export class VoidDeckTable {
     if (this.hoveredTileId !== null && this.hoveredTileId !== prevHoveredId) {
       playHover();
     }
+    this.playerHand.setHoverX(hovered ? hovered.position.x : null);
+    this.playerHand.update(this.time, dt, this.reducedMotion);
     document.body.style.cursor = hovered ? 'pointer' : 'default';
 
     const k = 1 - Math.exp(-dt * 12);

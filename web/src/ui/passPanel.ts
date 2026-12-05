@@ -9,6 +9,12 @@ import {
 } from '../progression/battlePass.js';
 import type { BattlePassStore } from '../progression/storage.js';
 import type { Voice } from '../voice/voice.js';
+import {
+  PLAYER_AVATARS,
+  PlayerAvatarId,
+  loadSavedPlayerAvatar,
+  savePlayerAvatar,
+} from '../scene/characters.js';
 
 const CATEGORY_LABELS: Record<CosmeticCategory, string> = {
   tileBack: 'Tile Backs',
@@ -30,6 +36,7 @@ export function mountPassPanel(
   toastSlot: HTMLElement,
   store: BattlePassStore,
   voice: Voice,
+  onSelectAvatar?: (avatarId: PlayerAvatarId) => void,
 ): PassPanelHandle {
   const pillBtn = document.createElement('button');
   pillBtn.type = 'button';
@@ -121,6 +128,53 @@ export function mountPassPanel(
     // Cosmetics wardrobe sections
     const wardrobe = document.createElement('div');
     wardrobe.className = 'ttt-pass-wardrobe';
+
+    // Selectable player character (first-person 3D sleeve & hand)
+    const charSection = document.createElement('div');
+    charSection.className = 'ttt-pass-section';
+    const charHead = document.createElement('h3');
+    charHead.textContent = 'Your Character (3D Throwing Hand)';
+    charSection.append(charHead);
+
+    const charGrid = document.createElement('div');
+    charGrid.className = 'ttt-pass-grid';
+    const currentAvatar = loadSavedPlayerAvatar();
+    for (const av of PLAYER_AVATARS) {
+      const equipped = av.id === currentAvatar;
+      const card = document.createElement('div');
+      card.className = `ttt-cosmetic-card is-unlocked ${equipped ? 'is-equipped' : ''}`;
+
+      const swatch = document.createElement('span');
+      swatch.className = 'ttt-cosmetic-swatch';
+      swatch.style.background = av.swatchHex;
+      swatch.style.borderColor = av.accentHex;
+
+      const infoWrap = document.createElement('div');
+      infoWrap.className = 'ttt-cosmetic-info';
+      const nameEl = document.createElement('div');
+      nameEl.className = 'ttt-cosmetic-name';
+      nameEl.textContent = av.name;
+      const metaEl = document.createElement('div');
+      metaEl.className = 'ttt-cosmetic-meta';
+      metaEl.textContent = equipped ? 'Active' : av.tagline;
+      infoWrap.append(nameEl, metaEl);
+
+      const useBtn = document.createElement('button');
+      useBtn.type = 'button';
+      useBtn.className = 'ttt-cosmetic-btn';
+      useBtn.disabled = equipped;
+      useBtn.textContent = equipped ? 'Active' : 'Use';
+      useBtn.addEventListener('click', () => {
+        savePlayerAvatar(av.id);
+        onSelectAvatar?.(av.id);
+        renderModal(store.getState(), store.isSyncedToCloud());
+      });
+
+      card.append(swatch, infoWrap, useBtn);
+      charGrid.append(card);
+    }
+    charSection.append(charGrid);
+    wardrobe.append(charSection);
 
     const categories: CosmeticCategory[] = ['tileBack', 'tableFelt', 'lanternStyle', 'ahMaLine'];
     for (const cat of categories) {

@@ -118,6 +118,61 @@
   font-weight: 800;
 }
 
+.ttt-title-avatars {
+  margin-bottom: 16px;
+  text-align: left;
+}
+
+.ttt-title-avatar-label {
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #f5c242;
+  margin-bottom: 7px;
+}
+
+.ttt-title-avatar-row {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 7px;
+}
+
+.ttt-avatar-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  border: 1.5px solid rgba(245, 194, 66, 0.35);
+  background: rgba(15, 36, 30, 0.78);
+  color: #fff8ea;
+  font-size: 0.82rem;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease, transform 0.1s ease;
+}
+
+.ttt-avatar-chip:hover {
+  border-color: rgba(245, 194, 66, 0.8);
+  transform: translateY(-1px);
+}
+
+.ttt-avatar-chip.is-selected {
+  border-color: #ffd866;
+  background: rgba(32, 74, 58, 0.96);
+  box-shadow: 0 0 0 1px rgba(255, 216, 102, 0.45);
+}
+
+.ttt-avatar-swatch {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2px solid #f5c242;
+  flex-shrink: 0;
+}
+
 .ttt-title-actions {
   display: flex;
   flex-direction: column;

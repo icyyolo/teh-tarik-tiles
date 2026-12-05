@@ -494,10 +494,10 @@ body, html {
 }
 
 .bot-plate--2 {
-  top: 104px;
-  left: 50%;
-  transform: translateX(-50%);
-  align-items: center;
+  top: 72px;
+  left: calc(50% + 86px);
+  transform: none;
+  align-items: flex-start;
 }
 
 .bot-plate--3 {
@@ -740,7 +740,7 @@ body, html {
     touch-action: manipulation;
   }
   .bot-plate--1 { right: 6px; top: 38%; }
-  .bot-plate--2 { top: 186px; }
+  .bot-plate--2 { top: 186px; left: 50%; transform: translateX(-50%); align-items: center; }
   .bot-plate--3 { left: 6px; top: 38%; }
   .bot-plate-card { padding: 4px 8px; font-size: 0.72rem; gap: 5px; }
   .bot-bubble { max-width: 158px; padding: 6px 8px; font-size: 0.74rem; }
@@ -802,7 +802,7 @@ body, html {
     padding: 3px 10px;
   }
   .bot-plate--1 { right: max(8px, env(safe-area-inset-right)); top: 38%; }
-  .bot-plate--2 { top: 68px; }
+  .bot-plate--2 { top: 52px; left: calc(50% + 72px); transform: none; align-items: flex-start; }
   .bot-plate--3 { left: max(8px, env(safe-area-inset-left)); top: 38%; }
   .bot-plate-card { padding: 3px 8px; font-size: 0.72rem; gap: 5px; }
   .bot-plate-wind { width: 18px; height: 18px; font-size: 0.68rem; }
