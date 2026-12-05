@@ -1,0 +1,170 @@
+.ttt-coach-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(320px, calc(100vw - 24px));
+  padding: 12px;
+  border-radius: 14px;
+  background: rgba(24, 14, 16, 0.9);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1.5px solid rgba(232, 195, 90, 0.7);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  color: #fff8ea;
+  font-family: system-ui, -apple-system, "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  pointer-events: auto;
+}
+
+.ttt-coach-bubble {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(45, 20, 23, 0.85);
+  border: 1px solid rgba(232, 195, 90, 0.35);
+  font-size: 0.86rem;
+  line-height: 1.4;
+  max-height: 150px;
+  overflow-y: auto;
+}
+
+.ttt-coach-bubble[hidden] {
+  display: none;
+}
+
+.ttt-coach-heard {
+  font-size: 0.78rem;
+  color: rgba(255, 248, 234, 0.78);
+  font-style: italic;
+}
+
+.ttt-coach-answer {
+  color: #fff8ea;
+}
+
+.ttt-coach-answer-label {
+  color: #e8c35a;
+  font-weight: 700;
+  margin-right: 4px;
+}
+
+.ttt-coach-status {
+  font-size: 0.8rem;
+  color: #e8c35a;
+}
+
+.ttt-coach-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ttt-coach-ptt {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: 999px;
+  border: 1.5px solid #e8c35a;
+  background: linear-gradient(180deg, #c72834 0%, #b3202a 100%);
+  color: #fff8ea;
+  font-size: 0.9rem;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.32);
+  transition: transform 0.1s ease, box-shadow 0.15s ease, background 0.15s ease;
+}
+
+.ttt-coach-ptt:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.ttt-coach-ptt.is-listening {
+  background: linear-gradient(180deg, #e8c35a 0%, #cfa33b 100%);
+  color: #2b0f12;
+  box-shadow: 0 0 0 3px rgba(232, 195, 90, 0.35), 0 4px 14px rgba(179, 32, 42, 0.5);
+  transform: scale(0.98);
+}
+
+.ttt-coach-ptt:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+.ttt-coach-ptt:focus-visible,
+.ttt-coach-mute:focus-visible,
+.ttt-coach-send:focus-visible,
+.ttt-coach-input:focus-visible {
+  outline: 2px solid #e8c35a;
+  outline-offset: 2px;
+}
+
+.ttt-coach-mute {
+  padding: 9px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(232, 195, 90, 0.65);
+  background: rgba(179, 32, 42, 0.28);
+  color: #e8c35a;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.ttt-coach-mute:hover {
+  background: rgba(179, 32, 42, 0.55);
+}
+
+.ttt-coach-mute[aria-pressed="true"] {
+  background: rgba(255, 248, 234, 0.12);
+  color: rgba(255, 248, 234, 0.72);
+  border-color: rgba(232, 195, 90, 0.35);
+}
+
+.ttt-coach-form {
+  display: flex;
+  gap: 6px;
+}
+
+.ttt-coach-input {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(232, 195, 90, 0.45);
+  background: rgba(16, 10, 12, 0.75);
+  color: #fff8ea;
+  font-size: 0.84rem;
+}
+
+.ttt-coach-input::placeholder {
+  color: rgba(255, 248, 234, 0.55);
+}
+
+.ttt-coach-send {
+  padding: 7px 12px;
+  border-radius: 8px;
+  border: 1px solid #e8c35a;
+  background: #b3202a;
+  color: #fff8ea;
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.ttt-coach-send:hover:not(:disabled) {
+  filter: brightness(1.1);
+}
+
+.ttt-coach-send:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
