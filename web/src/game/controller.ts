@@ -1,6 +1,7 @@
 import { MahjongGame, Claim, botChooseDiscard, botChooseClaim, botSelfAction, tileName } from '../engine/index.js';
 import { VoidDeckTable } from '../scene/voidDeckTable.js';
 import { HUD } from '../ui/hud.js';
+import { playChime, playClack, playDraw, playGong } from '../audio/sfx.js';
 
 export class GameController {
   public game: MahjongGame;
@@ -69,16 +70,24 @@ export class GameController {
     this.seenEvents = this.game.events.length;
     for (let i = start; i < this.game.events.length; i++) {
       const e = this.game.events[i];
-      if (e.type === 'pung') {
+      if (e.type === 'discard') {
+        playClack();
+      } else if (e.type === 'draw' && e.seat === 0) {
+        playDraw();
+      } else if (e.type === 'pung') {
+        playChime();
         this.table.triggerComboFlash();
         this.hud.triggerComboFlash('PUNG!');
       } else if (e.type === 'kong') {
+        playChime();
         this.table.triggerComboFlash();
         this.hud.triggerComboFlash('KONG!');
       } else if (e.type === 'chow') {
+        playChime();
         this.table.triggerComboFlash();
         this.hud.triggerComboFlash('CHOW!');
       } else if (e.type === 'win') {
+        playGong();
         this.table.triggerComboFlash();
         this.hud.triggerComboFlash('HUAT AH!');
       }
@@ -96,6 +105,7 @@ export class GameController {
 
     if (this.game.phase === 'draw') {
       this.game.draw();
+      this.checkEventsForCombos();
       this.table.syncGame(this.game);
       this.hud.update(this.game);
       this.schedule(() => this.step(), this.delayMs / 2);

@@ -1,12 +1,41 @@
 import { MahjongGame, Claim, tileName } from '../engine/index.js';
+import { isMuted, toggleMute } from '../audio/sfx.js';
+
+export type BannerVariant = 'chow' | 'pung' | 'kong' | 'win' | 'default';
+
+export interface BannerContent {
+  main: string;
+  sub: string;
+  variant: BannerVariant;
+}
+
+/** Maps an incoming combo/banner text string into CNY banner display copy. */
+export function resolveBannerContent(text: string): BannerContent {
+  const upper = text.trim().toUpperCase();
+  if (upper.includes('CHOW') || text.includes('上')) {
+    return { main: '上!', sub: 'CHOW', variant: 'chow' };
+  }
+  if (upper.includes('PUNG') || text.includes('碰')) {
+    return { main: '碰!', sub: 'PUNG', variant: 'pung' };
+  }
+  if (upper.includes('KONG') || text.includes('杠')) {
+    return { main: '杠!', sub: 'KONG', variant: 'kong' };
+  }
+  if (upper.includes('WIN') || upper.includes('HUAT') || text.includes('胡')) {
+    return { main: '胡! HUAT AH!', sub: 'WIN', variant: 'win' };
+  }
+  return { main: text, sub: '', variant: 'default' };
+}
 
 export class HUD {
   private turnIndicator = document.getElementById('turn-indicator')!;
   private tilesLeft = document.getElementById('tiles-left')!;
+  private muteBtn = document.getElementById('mute-btn') as HTMLButtonElement | null;
   private statusLine = document.getElementById('status-line')!;
   private claimBar = document.getElementById('claim-bar')!;
   private comboFlash = document.getElementById('combo-flash')!;
   private resultPanel = document.getElementById('result-panel')!;
+  private bannerHideTimer: ReturnType<typeof setTimeout> | null = null;
 
   public onClaimDecision: ((claim: Claim) => void) | null = null;
   public onPlayAgain: (() => void) | null = null;
@@ -22,6 +51,34 @@ export class HUD {
     document.getElementById('play-again-btn')!.addEventListener('click', () => {
       if (this.onPlayAgain) this.onPlayAgain();
     });
+
+    if (this.muteBtn) {
+      this.syncMuteButton(isMuted());
+      this.muteBtn.addEventListener('click', () => {
+        const nowMuted = toggleMute();
+        this.syncMuteButton(nowMuted);
+      });
+    }
+
+    this.comboFlash.addEventListener('animationend', () => {
+      this.hideBanner();
+    });
+  }
+
+  private syncMuteButton(muted: boolean) {
+    if (!this.muteBtn) return;
+    this.muteBtn.textContent = muted ? '🔇' : '🔊';
+    this.muteBtn.setAttribute('aria-pressed', muted ? 'true' : 'false');
+    this.muteBtn.title = muted ? 'Unmute sound' : 'Mute sound';
+  }
+
+  private hideBanner() {
+    if (this.bannerHideTimer) {
+      clearTimeout(this.bannerHideTimer);
+      this.bannerHideTimer = null;
+    }
+    this.comboFlash.classList.remove('cny-banner-active');
+    this.comboFlash.classList.add('hidden');
   }
 
   public update(game: MahjongGame) {
@@ -79,15 +136,40 @@ export class HUD {
   }
 
   public triggerComboFlash(text: string) {
-    this.comboFlash.textContent = text;
-    this.comboFlash.classList.remove('hidden');
-    this.comboFlash.classList.add('show');
-    setTimeout(() => {
-      this.comboFlash.classList.remove('show');
-      setTimeout(() => {
-        this.comboFlash.classList.add('hidden');
-      }, 200);
-    }, 1000);
+    const banner = resolveBannerContent(text);
+    this.comboFlash.textContent = '';
+
+    const mainEl = document.createElement('span');
+    mainEl.className = 'cny-banner-main';
+    mainEl.textContent = banner.main;
+    this.comboFlash.appendChild(mainEl);
+
+    if (banner.sub) {
+      const subEl = document.createElement('span');
+      subEl.className = 'cny-banner-sub';
+      subEl.textContent = banner.sub;
+      this.comboFlash.appendChild(subEl);
+    }
+
+    this.comboFlash.classList.remove(
+      'hidden',
+      'cny-banner-active',
+      'cny-banner--chow',
+      'cny-banner--pung',
+      'cny-banner--kong',
+      'cny-banner--win',
+      'cny-banner--default',
+    );
+    this.comboFlash.classList.add(`cny-banner--${banner.variant}`);
+
+    // Restart CSS keyframe animation cleanly on rapid consecutive triggers
+    void this.comboFlash.offsetWidth;
+    this.comboFlash.classList.add('cny-banner-active');
+
+    if (this.bannerHideTimer) clearTimeout(this.bannerHideTimer);
+    this.bannerHideTimer = setTimeout(() => {
+      this.hideBanner();
+    }, 1150);
   }
 
   public showResult(game: MahjongGame) {

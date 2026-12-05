@@ -5,6 +5,7 @@ import {
   ShaderMaterial, CanvasTexture, SRGBColorSpace, RepeatWrapping,
   Vector3, Vector2, Raycaster, Group, Quaternion, Euler, Color, FogExp2,
   ACESFilmicToneMapping, DoubleSide, Sprite, SpriteMaterial,
+  AdditiveBlending, BufferAttribute, BufferGeometry, Points, PointsMaterial,
 } from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
@@ -23,10 +24,27 @@ import {
   computeLanternPose,
   computeSteamPuff,
 } from './ambient.js';
+import {
+  FlightKind,
+  Point3,
+  computeArcHeight,
+  computeFlightApex,
+  computeFlightDuration,
+  computeFlightSpin,
+  computeSettleBounce,
+  computeWallOrigin,
+  easeOutCubic,
+  stepHoverSpring,
+} from './motion.js';
+import { playHover } from '../audio/sfx.js';
 
 const TABLE_HALF = 18;
 const BLOOM_BASE = 0.16;
 const Z_AXIS = new Vector3(0, 0, 1);
+const SETTLE_DURATION = 0.2;
+const SPARK_COUNT = 96;
+const CONFETTI_COUNT = 48;
+const FLASH_COUNT = 4;
 
 function seatQuat(seat: number, standing: boolean): Quaternion {
   const q = new Quaternion().setFromAxisAngle(Z_AXIS, (seat * Math.PI) / 2);
@@ -308,6 +326,84 @@ function makeSteamTexture(): CanvasTexture {
   return tex;
 }
 
+function makeRedPacketTexture(): CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 64;
+  canvas.height = 96;
+  const ctx = canvas.getContext('2d')!;
+
+  // Rich CNY red packet body
+  ctx.fillStyle = '#d41b24';
+  ctx.fillRect(0, 0, 64, 96);
+
+  // Subtle top flap shade
+  ctx.fillStyle = '#b4121a';
+  ctx.fillRect(0, 0, 64, 24);
+
+  // Thin gold outer border
+  ctx.strokeStyle = '#f5c242';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(3, 3, 58, 90);
+
+  // Horizontal gold stripe across the packet
+  ctx.fillStyle = '#f5c242';
+  ctx.fillRect(0, 39, 64, 14);
+
+  // Small centred gold diamond emblem
+  ctx.save();
+  ctx.translate(32, 46);
+  ctx.rotate(Math.PI / 4);
+  ctx.fillStyle = '#ffe588';
+  ctx.fillRect(-7, -7, 14, 14);
+  ctx.strokeStyle = '#b4121a';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(-4, -4, 8, 8);
+  ctx.restore();
+
+  const tex = new CanvasTexture(canvas);
+  tex.colorSpace = SRGBColorSpace;
+  return tex;
+}
+
+function makeFlashTexture(): CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 64;
+  canvas.height = 64;
+  const ctx = canvas.getContext('2d')!;
+  ctx.clearRect(0, 0, 64, 64);
+
+  const grad = ctx.createRadialGradient(32, 32, 1, 32, 32, 30);
+  grad.addColorStop(0, 'rgba(255, 255, 240, 1)');
+  grad.addColorStop(0.28, 'rgba(255, 224, 102, 0.92)');
+  grad.addColorStop(0.6, 'rgba(255, 86, 36, 0.45)');
+  grad.addColorStop(1, 'rgba(255, 40, 20, 0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 64, 64);
+
+  const tex = new CanvasTexture(canvas);
+  tex.colorSpace = SRGBColorSpace;
+  return tex;
+}
+
+function makeSparkTexture(): CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 32;
+  canvas.height = 32;
+  const ctx = canvas.getContext('2d')!;
+  ctx.clearRect(0, 0, 32, 32);
+
+  const grad = ctx.createRadialGradient(16, 16, 1, 16, 16, 14);
+  grad.addColorStop(0, 'rgba(255, 255, 255, 1)');
+  grad.addColorStop(0.45, 'rgba(255, 255, 255, 0.85)');
+  grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 32, 32);
+
+  const tex = new CanvasTexture(canvas);
+  tex.colorSpace = SRGBColorSpace;
+  return tex;
+}
+
 interface SteamPuffInstance {
   sprite: Sprite;
   material: SpriteMaterial;
@@ -335,6 +431,33 @@ interface ConfettiPiece {
   phase: number;
 }
 
+interface FirecrackerFlash {
+  sprite: Sprite;
+  material: SpriteMaterial;
+  delay: number;
+  age: number;
+  duration: number;
+  maxScale: number;
+  peakOpacity: number;
+  active: boolean;
+}
+
+interface SparkParticle {
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  delay: number;
+  age: number;
+  maxAge: number;
+  r: number;
+  g: number;
+  b: number;
+  active: boolean;
+}
+
 export class VoidDeckTable {
   public scene: Scene;
   public camera: PerspectiveCamera;
@@ -359,8 +482,8 @@ export class VoidDeckTable {
   private humanHandIds = new Set<number>();
 
   private seenEventCount = 0;
+  private hasInitialSync = false;
   private pendingLandingIds = new Set<number>();
-  private landingBounces = new Map<number, number>();
 
   private lanternPivots: Group[] = [];
   private lanternBodyMats: MeshStandardMaterial[] = [];
@@ -382,13 +505,26 @@ export class VoidDeckTable {
   private reducedMotionQuery: MediaQueryList | null = null;
 
   private tmpTarget = new Vector3();
+  private tmpPrevTarget = new Vector3();
+  private tmpWallOrigin: Point3 = { x: 0, y: 0, z: 0 };
+  private tmpQuat = new Quaternion();
+  private tmpSpinQuat = new Quaternion();
   private tmpLanternPose: LanternPose = { rotX: 0, rotY: 0 };
   private tmpSteamSample: SteamPuffSample = { x: 0, y: 0, z: 0, scale: 1, opacity: 0 };
   private raycastHandMeshes: Mesh[] = [];
 
   private ringPool: RingEffect[] = [];
   private confettiPool: ConfettiPiece[] = [];
+  private confettiMat: MeshBasicMaterial | null = null;
   private confettiTimer = 0;
+
+  private flashPool: FirecrackerFlash[] = [];
+  private firecrackerLight: PointLight | null = null;
+  private sparkPool: SparkParticle[] = [];
+  private sparkPoints: Points | null = null;
+  private sparkPosAttr: BufferAttribute | null = null;
+  private sparkColAttr: BufferAttribute | null = null;
+  private firecrackerTimer = 0;
 
   private winCascadeSeat: number | null = null;
   private winCascadeStart = 0;
@@ -981,12 +1117,17 @@ export class VoidDeckTable {
       });
     }
 
-    // Red & gold confetti pool (40 squares for Hu win cascade)
-    const confettiGeo = new PlaneGeometry(0.58, 0.58);
-    const redMat = new MeshBasicMaterial({ color: 0xe32626, side: DoubleSide, transparent: true, opacity: 0.95 });
-    const goldMat = new MeshBasicMaterial({ color: 0xf5c242, side: DoubleSide, transparent: true, opacity: 0.95 });
-    for (let i = 0; i < 40; i++) {
-      const mesh = new Mesh(confettiGeo, i % 2 === 0 ? redMat : goldMat);
+    // Red-packet (ang bao) confetti pool: small red rectangles with gold stripe tumbling on win
+    const confettiGeo = new PlaneGeometry(0.54, 0.82);
+    const confettiMat = new MeshBasicMaterial({
+      map: makeRedPacketTexture(),
+      side: DoubleSide,
+      transparent: true,
+      opacity: 0.95,
+    });
+    this.confettiMat = confettiMat;
+    for (let i = 0; i < CONFETTI_COUNT; i++) {
+      const mesh = new Mesh(confettiGeo, confettiMat);
       mesh.visible = false;
       this.scene.add(mesh);
       this.confettiPool.push({
@@ -998,6 +1139,82 @@ export class VoidDeckTable {
         ry: 3,
         rz: 1.5,
         phase: i * 0.4,
+      });
+    }
+
+    // Pooled firecracker flashes at table centre
+    const flashTex = makeFlashTexture();
+    for (let i = 0; i < FLASH_COUNT; i++) {
+      const material = new SpriteMaterial({
+        map: flashTex,
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0,
+        blending: AdditiveBlending,
+        depthWrite: false,
+      });
+      const sprite = new Sprite(material);
+      sprite.visible = false;
+      this.scene.add(sprite);
+      this.flashPool.push({
+        sprite,
+        material,
+        delay: 0,
+        age: 0,
+        duration: 0.16,
+        maxScale: 7.5,
+        peakOpacity: 0.95,
+        active: false,
+      });
+    }
+
+    const firecrackerLight = new PointLight(0xffcf5c, 0, 44, 1.5);
+    firecrackerLight.position.set(0, 0, 3.0);
+    this.scene.add(firecrackerLight);
+    this.firecrackerLight = firecrackerLight;
+
+    // Pooled red & gold firecracker sparks (single Points draw call, pre-allocated typed arrays)
+    const sparkPositions = new Float32Array(SPARK_COUNT * 3);
+    const sparkColors = new Float32Array(SPARK_COUNT * 3);
+    const sparkGeo = new BufferGeometry();
+    const posAttr = new BufferAttribute(sparkPositions, 3);
+    const colAttr = new BufferAttribute(sparkColors, 3);
+    sparkGeo.setAttribute('position', posAttr);
+    sparkGeo.setAttribute('color', colAttr);
+
+    const sparkMat = new PointsMaterial({
+      size: 0.72,
+      map: makeSparkTexture(),
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.96,
+      blending: AdditiveBlending,
+      depthWrite: false,
+      sizeAttenuation: true,
+    });
+    const sparkPoints = new Points(sparkGeo, sparkMat);
+    sparkPoints.visible = false;
+    sparkPoints.frustumCulled = false;
+    this.scene.add(sparkPoints);
+
+    this.sparkPoints = sparkPoints;
+    this.sparkPosAttr = posAttr;
+    this.sparkColAttr = colAttr;
+    for (let i = 0; i < SPARK_COUNT; i++) {
+      this.sparkPool.push({
+        x: 0,
+        y: 0,
+        z: -100,
+        vx: 0,
+        vy: 0,
+        vz: 0,
+        delay: 0,
+        age: 0,
+        maxAge: 1,
+        r: 1,
+        g: 0.85,
+        b: 0.3,
+        active: false,
       });
     }
   }
@@ -1018,23 +1235,148 @@ export class VoidDeckTable {
     mat.opacity = baseOpacity;
   }
 
+  private resetWinBurst() {
+    this.confettiTimer = 0;
+    for (const p of this.confettiPool) p.mesh.visible = false;
+    this.firecrackerTimer = 0;
+    for (const f of this.flashPool) {
+      f.active = false;
+      f.sprite.visible = false;
+      f.material.opacity = 0;
+    }
+    if (this.firecrackerLight) this.firecrackerLight.intensity = 0;
+    for (const s of this.sparkPool) s.active = false;
+    if (this.sparkPoints) this.sparkPoints.visible = false;
+  }
+
+  private spawnWinBurst() {
+    this.spawnConfetti();
+    this.spawnFirecrackerBurst();
+  }
+
   private spawnConfetti() {
-    this.confettiTimer = 4.6;
+    const reduced = this.reducedMotion;
+    this.confettiTimer = reduced ? 3.2 : 4.6;
+    if (this.confettiMat) this.confettiMat.opacity = 0.95;
+    const activeCount = reduced ? Math.floor(this.confettiPool.length * 0.5) : this.confettiPool.length;
     this.confettiPool.forEach((p, idx) => {
+      if (idx >= activeCount) {
+        p.mesh.visible = false;
+        return;
+      }
       p.mesh.visible = true;
-      p.mesh.position.set(
-        ((idx * 37) % 36) - 18 + (Math.random() - 0.5) * 2,
-        ((idx * 53) % 30) - 15 + (Math.random() - 0.5) * 2,
-        14 + (idx % 10) * 1.1,
-      );
+      const spreadX = ((idx * 37) % 34) - 17 + (Math.random() - 0.5) * 2.4;
+      const spreadY = ((idx * 53) % 28) - 14 + (Math.random() - 0.5) * 2.4;
+      p.mesh.position.set(spreadX, spreadY, 13.5 + (idx % 10) * 1.15);
       p.mesh.rotation.set(Math.random() * 6, Math.random() * 6, Math.random() * 6);
-      p.vx = (Math.random() - 0.5) * 2.2;
-      p.vy = (Math.random() - 0.5) * 2.2;
-      p.vz = -4.2 - Math.random() * 2.8;
-      p.rx = (Math.random() - 0.5) * 7;
-      p.ry = (Math.random() - 0.5) * 7;
-      p.rz = (Math.random() - 0.5) * 5;
+      p.vx = (Math.random() - 0.5) * (reduced ? 0.9 : 2.2);
+      p.vy = (Math.random() - 0.5) * (reduced ? 0.9 : 2.2);
+      p.vz = reduced ? -2.4 - Math.random() * 1.1 : -3.8 - Math.random() * 2.6;
+      p.rx = (Math.random() - 0.5) * (reduced ? 2.2 : 6.8);
+      p.ry = (Math.random() - 0.5) * (reduced ? 2.2 : 6.8);
+      p.rz = (Math.random() - 0.5) * (reduced ? 1.6 : 4.8);
     });
+  }
+
+  private spawnFirecrackerBurst() {
+    const reduced = this.reducedMotion;
+    this.firecrackerTimer = reduced ? 1.4 : 2.1;
+
+    // Staggered bright firecracker pops near table centre (single soft glow under reduced motion)
+    const popSpecs: [number, number, number, number][] = reduced
+      ? [[0, 0, 2.2, 0]]
+      : [
+          [0, 0, 1.8, 0.0],
+          [-2.3, 1.4, 2.5, 0.1],
+          [2.4, -1.2, 2.3, 0.21],
+          [0.4, 2.0, 2.9, 0.34],
+        ];
+
+    for (let i = 0; i < this.flashPool.length; i++) {
+      const flash = this.flashPool[i];
+      if (i < popSpecs.length) {
+        const [px, py, pz, delay] = popSpecs[i];
+        flash.active = true;
+        flash.delay = delay;
+        flash.age = 0;
+        flash.duration = reduced ? 0.45 : 0.16;
+        flash.maxScale = reduced ? 5.2 : 7.8 + (i % 2) * 1.4;
+        flash.peakOpacity = reduced ? 0.52 : 0.98;
+        flash.sprite.position.set(px, py, pz);
+        flash.sprite.scale.setScalar(0.5);
+        flash.sprite.visible = false;
+        flash.material.opacity = 0;
+      } else {
+        flash.active = false;
+        flash.sprite.visible = false;
+      }
+    }
+
+    // Spark palette: bright gold, warm amber, festive vermilion-red, hot white-gold core
+    const palette: readonly [number, number, number][] = [
+      [1.0, 0.88, 0.28],
+      [1.0, 0.62, 0.14],
+      [1.0, 0.22, 0.14],
+      [1.0, 0.96, 0.72],
+    ];
+
+    const sparkLimit = reduced ? 40 : this.sparkPool.length;
+    const posArr = this.sparkPosAttr?.array as Float32Array | undefined;
+    const colArr = this.sparkColAttr?.array as Float32Array | undefined;
+
+    for (let i = 0; i < this.sparkPool.length; i++) {
+      const s = this.sparkPool[i];
+      if (i >= sparkLimit) {
+        s.active = false;
+        if (posArr) {
+          posArr[i * 3] = 0;
+          posArr[i * 3 + 1] = 0;
+          posArr[i * 3 + 2] = -100;
+        }
+        if (colArr) {
+          colArr[i * 3] = 0;
+          colArr[i * 3 + 1] = 0;
+          colArr[i * 3 + 2] = 0;
+        }
+        continue;
+      }
+
+      const [ox, oy, oz, delay] = popSpecs[i % popSpecs.length];
+      const theta = Math.random() * Math.PI * 2;
+      const elev = 0.22 + Math.random() * 1.05;
+      const speed = (reduced ? 4.5 + Math.random() * 4.5 : 8.5 + Math.random() * 10.5);
+      const horiz = Math.cos(elev) * speed;
+      const [r, g, b] = palette[i % palette.length];
+
+      s.x = ox + (Math.random() - 0.5) * 0.5;
+      s.y = oy + (Math.random() - 0.5) * 0.5;
+      s.z = oz + (Math.random() - 0.5) * 0.4;
+      s.vx = Math.cos(theta) * horiz;
+      s.vy = Math.sin(theta) * horiz;
+      s.vz = Math.sin(elev) * speed + (reduced ? 1.5 : 3.2);
+      s.delay = delay;
+      s.age = 0;
+      s.maxAge = reduced ? 0.75 + Math.random() * 0.35 : 0.8 + Math.random() * 0.75;
+      s.r = r;
+      s.g = g;
+      s.b = b;
+      s.active = true;
+
+      if (posArr) {
+        posArr[i * 3] = s.x;
+        posArr[i * 3 + 1] = s.y;
+        posArr[i * 3 + 2] = delay > 0 ? -100 : s.z;
+      }
+      if (colArr) {
+        colArr[i * 3] = delay > 0 ? 0 : r;
+        colArr[i * 3 + 1] = delay > 0 ? 0 : g;
+        colArr[i * 3 + 2] = delay > 0 ? 0 : b;
+      }
+    }
+
+    if (this.sparkPosAttr) this.sparkPosAttr.needsUpdate = true;
+    if (this.sparkColAttr) this.sparkColAttr.needsUpdate = true;
+    if (this.sparkPoints) this.sparkPoints.visible = true;
   }
 
   /** Camera framing per aspect ratio: landscape tilted view, portrait (phone) steeper and further back. */
@@ -1079,17 +1421,51 @@ export class VoidDeckTable {
     if (id !== null) this.onClickDiscard(id);
   };
 
-  private getMesh(tile: Tile, active: Set<number>): TileMesh {
+  private getMesh(tile: Tile, active: Set<number>, seat: number, newlyCreated: Set<number>): TileMesh {
     let m = this.tileMeshes.get(tile.id);
     if (!m) {
       m = new TileMesh(tile);
-      m.position.set(0, 0, 4);
-      m.scale.setScalar(0.3);
+      if (this.hasInitialSync) {
+        const wall = computeWallOrigin(seat, this.tmpWallOrigin);
+        m.position.set(wall.x, wall.y, wall.z);
+        m.restZ = wall.z;
+        m.quaternion.copy(seatQuat(seat, false));
+        m.scale.setScalar(0.84);
+        m.restScale = 0.84;
+        newlyCreated.add(tile.id);
+      } else {
+        m.position.set(0, 0, 2.4);
+        m.restZ = 2.4;
+        m.scale.setScalar(0.35);
+        m.restScale = 0.35;
+      }
       this.tileMeshes.set(tile.id, m);
       this.tilesGroup.add(m);
     }
     active.add(tile.id);
     return m;
+  }
+
+  private startFlight(m: TileMesh, kind: FlightKind) {
+    const dist = m.position.distanceTo(m.targetPos);
+    if (dist < 0.35) return;
+    const sign = m.tile.id % 2 === 0 ? 1 : -1;
+    const baseSpin = kind === 'draw' ? 0.32 : kind === 'discard' ? 0.38 : 0.24;
+    const spinJitter = ((m.tile.id * 17) % 9) * 0.014;
+    m.flight = {
+      kind,
+      startPos: m.position.clone(),
+      endPos: m.targetPos.clone(),
+      startQuat: m.quaternion.clone(),
+      endQuat: m.targetQuat.clone(),
+      startScale: m.scale.x,
+      endScale: m.targetScale,
+      elapsed: 0,
+      duration: computeFlightDuration(dist, kind, this.reducedMotion),
+      apex: computeFlightApex(dist, this.reducedMotion),
+      spinRad: sign * (baseSpin + spinJitter),
+    };
+    m.settleTimer = -1;
   }
 
   /** Place a tile in seat-local coordinates (seat 0 = bottom, x to the right, y towards the centre). */
@@ -1099,23 +1475,69 @@ export class VoidDeckTable {
     m.targetScale = scale;
   }
 
+  private placeWithMotion(
+    m: TileMesh,
+    seat: number,
+    x: number,
+    y: number,
+    z: number,
+    standing: boolean,
+    scale: number,
+    newlyCreated: Set<number>,
+    discardIds: Set<number>,
+    meldIds: Set<number>,
+  ) {
+    this.tmpPrevTarget.copy(m.targetPos);
+    this.place(m, seat, x, y, z, standing, scale);
+
+    if (newlyCreated.has(m.tile.id)) {
+      this.startFlight(m, 'draw');
+    } else if (discardIds.has(m.tile.id)) {
+      this.startFlight(m, 'discard');
+    } else if (meldIds.has(m.tile.id)) {
+      this.startFlight(m, 'meld');
+    } else if (m.flight) {
+      // Keep an active flight aimed cleanly at its latest slot if hand order shifts
+      m.flight.endPos.copy(m.targetPos);
+      m.flight.endQuat.copy(m.targetQuat);
+      m.flight.endScale = m.targetScale;
+    } else if (this.hasInitialSync && this.tmpPrevTarget.distanceTo(m.targetPos) > 4.5) {
+      this.startFlight(m, 'meld');
+    }
+  }
+
   public syncGame(game: MahjongGame) {
     // Detect new game reset
     if (game.events.length < this.seenEventCount) {
       this.seenEventCount = 0;
+      this.hasInitialSync = false;
       this.pendingLandingIds.clear();
-      this.landingBounces.clear();
       this.winCascadeSeat = null;
       this.winCascadeTimer = 0;
-      this.confettiTimer = 0;
-      for (const p of this.confettiPool) p.mesh.visible = false;
+      this.resetWinBurst();
       for (const r of this.ringPool) {
         r.active = false;
         r.mesh.visible = false;
       }
     }
 
+    // Collect newly observed discard/meld tile ids so flights launch accurately on this sync
+    const discardIds = new Set<number>();
+    const meldIds = new Set<number>();
+    for (let i = this.seenEventCount; i < game.events.length; i++) {
+      const ev = game.events[i];
+      if (ev.type === 'discard' && ev.tile) {
+        discardIds.add(ev.tile.id);
+      } else if (ev.type === 'chow' || ev.type === 'pung' || ev.type === 'kong') {
+        if (ev.tile) meldIds.add(ev.tile.id);
+        if (ev.tiles) {
+          for (const t of ev.tiles) meldIds.add(t.id);
+        }
+      }
+    }
+
     const active = new Set<number>();
+    const newlyCreated = new Set<number>();
     this.lastDiscardId = game.phase === 'claim' && game.lastDiscard ? game.lastDiscard.tile.id : null;
     this.humanHandIds = new Set(game.players[0].hand.map((t) => t.id));
     this.tileSeats.clear();
@@ -1134,10 +1556,21 @@ export class VoidDeckTable {
         ? [...player.hand.filter((t) => t.id !== drawnId), player.hand.find((t) => t.id === drawnId)!]
         : player.hand;
       for (const tile of ordered) {
-        const m = this.getMesh(tile, active);
+        const m = this.getMesh(tile, active, seat, newlyCreated);
         const gap = hasDrawn && tile.id === drawnId ? 0.6 : 0;
         const x = (i + gap - (rowLen - 1) / 2) * step;
-        this.place(m, seat, x, human ? -17 : -15.8, (TILE_HEIGHT * handScale) / 2, true, handScale);
+        this.placeWithMotion(
+          m,
+          seat,
+          x,
+          human ? -17 : -15.8,
+          (TILE_HEIGHT * handScale) / 2,
+          true,
+          handScale,
+          newlyCreated,
+          discardIds,
+          meldIds,
+        );
         m.userData.handX = x;
         this.tileSeats.set(tile.id, seat);
         this.tileHandIdx.set(tile.id, i);
@@ -1150,26 +1583,26 @@ export class VoidDeckTable {
       let mx = -14.2;
       for (const meld of player.melds) {
         for (const tile of meld.tiles) {
-          const m = this.getMesh(tile, active);
-          this.place(m, seat, mx, -12.0, (TILE_DEPTH * ms) / 2, false, ms);
+          const m = this.getMesh(tile, active, seat, newlyCreated);
+          this.placeWithMotion(m, seat, mx, -12.0, (TILE_DEPTH * ms) / 2, false, ms, newlyCreated, discardIds, meldIds);
           mx += mstep;
         }
         mx += mstep * 0.4;
       }
       let bx = 14.5;
       for (const tile of player.bonus) {
-        const m = this.getMesh(tile, active);
-        this.place(m, seat, bx, -12.0, (TILE_DEPTH * 0.6) / 2, false, 0.6);
+        const m = this.getMesh(tile, active, seat, newlyCreated);
+        this.placeWithMotion(m, seat, bx, -12.0, (TILE_DEPTH * 0.6) / 2, false, 0.6, newlyCreated, discardIds, meldIds);
         bx -= TILE_WIDTH * 0.62;
       }
 
       // Discards: 7 per row, larger tiles, rows from y = -9.3 inward so the four pools fill the felt
       const ds = 0.86;
       player.discards.forEach((tile, idx) => {
-        const m = this.getMesh(tile, active);
+        const m = this.getMesh(tile, active, seat, newlyCreated);
         const c = idx % 7;
         const r = Math.floor(idx / 7);
-        this.place(
+        this.placeWithMotion(
           m,
           seat,
           (c - 3) * TILE_WIDTH * ds * 1.04,
@@ -1177,6 +1610,9 @@ export class VoidDeckTable {
           (TILE_DEPTH * ds) / 2,
           false,
           ds,
+          newlyCreated,
+          discardIds,
+          meldIds,
         );
       });
     });
@@ -1184,6 +1620,7 @@ export class VoidDeckTable {
     for (const [id, mesh] of this.tileMeshes.entries()) {
       if (!active.has(id)) {
         this.tilesGroup.remove(mesh);
+        mesh.dispose();
         this.tileMeshes.delete(id);
       }
     }
@@ -1195,43 +1632,153 @@ export class VoidDeckTable {
         this.pendingLandingIds.add(ev.tile.id);
       } else if (ev.type === 'chow' || ev.type === 'pung' || ev.type === 'kong') {
         this.lanternSwingAmp = Math.max(this.lanternSwingAmp, 0.16);
-        this.shake = Math.max(this.shake, 0.55);
+        if (!this.reducedMotion) this.shake = Math.max(this.shake, 0.55);
         const pos = new Vector3(-6, -12.0, 0.04).applyAxisAngle(Z_AXIS, (ev.seat * Math.PI) / 2);
         this.spawnRing(pos.x, pos.y, pos.z, 0xf5c242, 1.1, 4.2, 0.65, 0.85);
       } else if (ev.type === 'win') {
         this.lanternSwingAmp = Math.max(this.lanternSwingAmp, 0.18);
         this.lightSurge = 1.0;
-        this.shake = Math.max(this.shake, 0.85);
+        if (!this.reducedMotion) this.shake = Math.max(this.shake, 0.85);
         this.winCascadeSeat = ev.seat;
         this.winCascadeStart = this.time;
         this.winCascadeTimer = 2.0;
-        this.spawnConfetti();
+        this.spawnWinBurst();
       }
     }
     this.seenEventCount = game.events.length;
+    this.hasInitialSync = true;
   }
 
   public triggerComboFlash() {
-    this.shake = Math.max(this.shake, 0.75);
+    if (!this.reducedMotion) {
+      this.shake = Math.max(this.shake, 0.75);
+    }
     this.lanternSwingAmp = Math.max(this.lanternSwingAmp, 0.16);
   }
 
   private updateCamera(t: number) {
-    const sway = Math.sin(t * 0.22) * 1.0;
-    const bob = Math.sin(t * 0.16) * 0.35;
-    const sx = (Math.random() - 0.5) * this.shake * 0.6;
-    const sy = (Math.random() - 0.5) * this.shake * 0.6;
+    const swayScale = this.reducedMotion ? 0.18 : 1.0;
+    const sway = Math.sin(t * 0.22) * 1.0 * swayScale;
+    const bob = Math.sin(t * 0.16) * 0.35 * swayScale;
+    const shakeAmp = this.reducedMotion ? 0 : this.shake;
+    const sx = shakeAmp > 0 ? (Math.random() - 0.5) * shakeAmp * 0.6 : 0;
+    const sy = shakeAmp > 0 ? (Math.random() - 0.5) * shakeAmp * 0.6 : 0;
     this.camera.position.set(sway + sx, this.camY, this.camZ + bob + sy);
     this.camera.lookAt(sway * 0.25, this.lookY, 0);
   }
 
+  private updateFirecrackerBurst(dt: number) {
+    if (this.firecrackerTimer <= 0) return;
+    this.firecrackerTimer = Math.max(0, this.firecrackerTimer - dt);
+
+    // Quick bright firecracker flashes + central flash light
+    let peakLight = 0;
+    for (const f of this.flashPool) {
+      if (!f.active) continue;
+      if (f.delay > 0) {
+        f.delay -= dt;
+        continue;
+      }
+      f.age += dt;
+      const p = f.age / f.duration;
+      if (p >= 1) {
+        f.active = false;
+        f.sprite.visible = false;
+        f.material.opacity = 0;
+      } else {
+        f.sprite.visible = true;
+        // Sharp flash peak at p ~ 0.18 then quick decay
+        const env = p < 0.18 ? p / 0.18 : Math.pow(1 - (p - 0.18) / 0.82, 1.8);
+        const scale = 1.2 + f.maxScale * easeOutCubic(p);
+        f.sprite.scale.setScalar(scale);
+        f.material.opacity = f.peakOpacity * env;
+        peakLight = Math.max(peakLight, env);
+      }
+    }
+
+    if (this.firecrackerLight) {
+      const maxIntensity = this.reducedMotion ? 16 : 42;
+      this.firecrackerLight.intensity = peakLight * maxIntensity;
+    }
+
+    // Update red/gold spark particles in pre-allocated typed arrays
+    const posArr = this.sparkPosAttr?.array as Float32Array | undefined;
+    const colArr = this.sparkColAttr?.array as Float32Array | undefined;
+    if (posArr && colArr) {
+      const drag = Math.exp(-dt * 2.1);
+      const gravity = this.reducedMotion ? 8.5 : 15.5;
+      let anyAlive = false;
+
+      for (let i = 0; i < this.sparkPool.length; i++) {
+        const s = this.sparkPool[i];
+        const i3 = i * 3;
+        if (!s.active) {
+          posArr[i3 + 2] = -100;
+          colArr[i3] = 0;
+          colArr[i3 + 1] = 0;
+          colArr[i3 + 2] = 0;
+          continue;
+        }
+        anyAlive = true;
+        if (s.delay > 0) {
+          s.delay -= dt;
+          posArr[i3 + 2] = -100;
+          colArr[i3] = 0;
+          colArr[i3 + 1] = 0;
+          colArr[i3 + 2] = 0;
+          continue;
+        }
+
+        s.age += dt;
+        const p = s.age / s.maxAge;
+        if (p >= 1) {
+          s.active = false;
+          posArr[i3 + 2] = -100;
+          colArr[i3] = 0;
+          colArr[i3 + 1] = 0;
+          colArr[i3 + 2] = 0;
+          continue;
+        }
+
+        s.vx *= drag;
+        s.vy *= drag;
+        s.vz = s.vz * drag - gravity * dt;
+        s.x += s.vx * dt;
+        s.y += s.vy * dt;
+        s.z += s.vz * dt;
+        if (s.z < 0.08) {
+          s.z = 0.08;
+          s.vz = Math.abs(s.vz) * 0.25;
+        }
+
+        const brightness = Math.pow(1 - p, 1.35);
+        posArr[i3] = s.x;
+        posArr[i3 + 1] = s.y;
+        posArr[i3 + 2] = s.z;
+        colArr[i3] = s.r * brightness;
+        colArr[i3 + 1] = s.g * brightness;
+        colArr[i3 + 2] = s.b * brightness;
+      }
+
+      if (this.sparkPosAttr) this.sparkPosAttr.needsUpdate = true;
+      if (this.sparkColAttr) this.sparkColAttr.needsUpdate = true;
+      if (this.sparkPoints && (!anyAlive || this.firecrackerTimer <= 0)) {
+        this.sparkPoints.visible = false;
+      }
+    }
+
+    if (this.firecrackerTimer <= 0 && this.firecrackerLight) {
+      this.firecrackerLight.intensity = 0;
+    }
+  }
+
   public render(game: MahjongGame, isHumanDiscardPhase: boolean) {
     const now = performance.now();
-    const dt = Math.min(0.05, (now - this.lastFrame) / 1000);
+    const dt = Math.min(0.05, Math.max(0, (now - this.lastFrame) / 1000));
     this.lastFrame = now;
     this.time += dt;
 
-    this.shake = Math.max(0, this.shake - dt * 2.5);
+    this.shake = this.reducedMotion ? 0 : Math.max(0, this.shake - dt * 2.5);
     this.lanternSwingAmp = Math.max(0, this.lanternSwingAmp - dt * 0.11);
     this.lightSurge = Math.max(0, this.lightSurge - dt * 0.65);
 
@@ -1306,13 +1853,19 @@ export class VoidDeckTable {
       }
     }
 
-    // Confetti squares falling on win
+    // Firecracker flashes & red/gold sparks on win
+    this.updateFirecrackerBurst(dt);
+
+    // Tumbling red-packet confetti falling on win
     if (this.confettiTimer > 0) {
       this.confettiTimer = Math.max(0, this.confettiTimer - dt);
-      const fade = Math.min(1, this.confettiTimer / 0.8);
+      const fade = Math.min(1, this.confettiTimer / 0.85);
+      if (this.confettiMat) this.confettiMat.opacity = 0.95 * fade;
+      const flutter = this.reducedMotion ? 0.45 : 1.4;
       for (const p of this.confettiPool) {
-        p.mesh.position.x += (p.vx + Math.sin(this.time * 3 + p.phase) * 1.4) * dt;
-        p.mesh.position.y += (p.vy + Math.cos(this.time * 2.6 + p.phase) * 1.1) * dt;
+        if (!p.mesh.visible) continue;
+        p.mesh.position.x += (p.vx + Math.sin(this.time * 2.8 + p.phase) * flutter) * dt;
+        p.mesh.position.y += (p.vy + Math.cos(this.time * 2.4 + p.phase) * (flutter * 0.8)) * dt;
         p.mesh.position.z += p.vz * dt;
         p.mesh.rotation.x += p.rx * dt;
         p.mesh.rotation.y += p.ry * dt;
@@ -1322,8 +1875,6 @@ export class VoidDeckTable {
         }
         if (this.confettiTimer <= 0) {
           p.mesh.visible = false;
-        } else {
-          (p.mesh.material as MeshBasicMaterial).opacity = 0.95 * fade;
         }
       }
     }
@@ -1347,52 +1898,92 @@ export class VoidDeckTable {
       const hit = this.raycaster.intersectObjects(this.raycastHandMeshes, false)[0];
       if (hit) hovered = hit.object.parent as TileMesh;
     }
+    const prevHoveredId = this.hoveredTileId;
     this.hoveredTileId = hovered ? hovered.tile.id : null;
+    if (this.hoveredTileId !== null && this.hoveredTileId !== prevHoveredId) {
+      playHover();
+    }
     document.body.style.cursor = hovered ? 'pointer' : 'default';
 
-    const k = 1 - Math.exp(-dt * 11);
+    const k = 1 - Math.exp(-dt * 12);
     const pulse = 1.45 + Math.sin(this.time * 7) * 0.4;
+    const hoverLiftMax = this.reducedMotion ? 0.5 : 1.05;
+    const hoverScaleMax = this.reducedMotion ? 0.03 : 0.075;
+    const hoverEmissiveMax = this.reducedMotion ? 0.16 : 0.24;
     const target = this.tmpTarget;
+
     for (const m of this.tileMeshes.values()) {
       const isHover = m === hovered;
-      target.copy(m.targetPos);
-      if (isHover) target.z += 0.9;
+      const hoverVal = stepHoverSpring(m.hoverSpring, isHover ? 1 : 0, dt, this.reducedMotion);
 
-      // Parabolic arc lift while flying + felt dust ring & tiny bounce on discard landing
-      const dist = m.position.distanceTo(m.targetPos);
-      if (dist > 1.5) {
-        target.z += Math.min(3.5, dist * 0.35);
-      } else if (this.pendingLandingIds.has(m.tile.id)) {
-        this.pendingLandingIds.delete(m.tile.id);
-        this.landingBounces.set(m.tile.id, 1.0);
-        this.spawnRing(m.targetPos.x, m.targetPos.y, 0.03, 0xffe4a8, 0.65, 2.3, 0.45, 0.55);
-      }
+      if (m.flight) {
+        const f = m.flight;
+        f.elapsed += dt;
+        const u = Math.min(1, f.elapsed / f.duration);
+        const e = easeOutCubic(u);
 
-      const bounce = this.landingBounces.get(m.tile.id);
-      if (bounce !== undefined) {
-        const nextB = bounce - dt * 4.5;
-        if (nextB <= 0) {
-          this.landingBounces.delete(m.tile.id);
+        m.position.lerpVectors(f.startPos, f.endPos, e);
+        m.position.z += computeArcHeight(u, f.apex) + hoverVal * hoverLiftMax;
+
+        this.tmpQuat.copy(f.startQuat).slerp(f.endQuat, e);
+        const spin = computeFlightSpin(u, f.spinRad, this.reducedMotion);
+        if (spin !== 0) {
+          this.tmpSpinQuat.setFromAxisAngle(Z_AXIS, spin);
+          m.quaternion.copy(this.tmpSpinQuat).multiply(this.tmpQuat);
         } else {
-          this.landingBounces.set(m.tile.id, nextB);
-          target.z += Math.sin(nextB * Math.PI) * 0.22;
+          m.quaternion.copy(this.tmpQuat);
         }
+
+        const baseScale = f.startScale + (f.endScale - f.startScale) * e;
+        m.restScale = baseScale;
+        m.scale.setScalar(baseScale * (1 + hoverVal * hoverScaleMax));
+
+        if (u >= 1) {
+          m.restZ = f.endPos.z;
+          m.restScale = f.endScale;
+          m.flight = null;
+          m.settleTimer = 0;
+          if (this.pendingLandingIds.has(m.tile.id)) {
+            this.pendingLandingIds.delete(m.tile.id);
+            this.spawnRing(m.targetPos.x, m.targetPos.y, 0.03, 0xffe4a8, 0.65, 2.3, 0.45, 0.55);
+          }
+        }
+      } else {
+        target.copy(m.targetPos);
+        m.position.x += (target.x - m.position.x) * k;
+        m.position.y += (target.y - m.position.y) * k;
+        m.restZ += (target.z - m.restZ) * k;
+
+        let zOffset = hoverVal * hoverLiftMax;
+
+        if (m.settleTimer >= 0) {
+          m.settleTimer += dt;
+          const p = m.settleTimer / SETTLE_DURATION;
+          if (p >= 1) {
+            m.settleTimer = -1;
+          } else {
+            zOffset += computeSettleBounce(p, this.reducedMotion);
+          }
+        }
+
+        // Winning hand domino cascade wave
+        if (this.winCascadeTimer > 0 && this.tileSeats.get(m.tile.id) === this.winCascadeSeat) {
+          const idx = this.tileHandIdx.get(m.tile.id) ?? 0;
+          const elapsed = this.time - this.winCascadeStart - idx * 0.04;
+          if (elapsed > 0 && elapsed < 0.55) {
+            zOffset += Math.sin((elapsed / 0.55) * Math.PI) * (this.reducedMotion ? 0.35 : 1.1);
+          }
+        }
+
+        m.position.z = m.restZ + zOffset;
+        m.quaternion.slerp(m.targetQuat, k);
+        m.restScale += (m.targetScale - m.restScale) * k;
+        m.scale.setScalar(m.restScale * (1 + hoverVal * hoverScaleMax));
       }
 
-      // Winning hand domino cascade wave
-      if (this.winCascadeTimer > 0 && this.tileSeats.get(m.tile.id) === this.winCascadeSeat) {
-        const idx = this.tileHandIdx.get(m.tile.id) ?? 0;
-        const elapsed = this.time - this.winCascadeStart - idx * 0.04;
-        if (elapsed > 0 && elapsed < 0.55) {
-          target.z += Math.sin((elapsed / 0.55) * Math.PI) * 1.1;
-        }
-      }
-
-      m.position.lerp(target, isHover ? 1 - Math.exp(-dt * 18) : k);
-      m.quaternion.slerp(m.targetQuat, k);
-      const s = m.targetScale * (isHover ? 1.07 : 1);
-      m.scale.setScalar(m.scale.x + (s - m.scale.x) * k);
-      m.setGlow(isHover ? 2.2 : m.tile.id === this.lastDiscardId ? pulse : 1);
+      const glow = hoverVal > 0.02 ? 1 + hoverVal * 1.2 : m.tile.id === this.lastDiscardId ? pulse : 1;
+      m.setGlow(glow);
+      m.setFaceEmissive(hoverVal * hoverEmissiveMax);
     }
 
     this.composer.render();

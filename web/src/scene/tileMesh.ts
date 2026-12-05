@@ -1,6 +1,7 @@
 import { BoxGeometry, Mesh, MeshStandardMaterial, Group, EdgesGeometry, LineSegments, LineBasicMaterial, Color, Quaternion, Vector3 } from 'three';
 import { Tile } from '../engine/index.js';
 import { getTileTexture, tileBackTexture } from './tileTextures.js';
+import { FlightKind, HoverSpringState } from './motion.js';
 
 const TILE_WIDTH = 2;
 const TILE_HEIGHT = 2.7;
@@ -20,21 +21,26 @@ export const suitGlowColors: Record<Tile['suit'], number> = {
   animal: 0xffd166,
 };
 
-// Shared materials: warm ivory body, deep jade back, crisp ivory face per tile key.
+// Shared materials: warm ivory body and deep jade back; face uses shared CanvasTexture with per-tile material for hover emissive lift.
 const bodyMaterial = new MeshStandardMaterial({ color: 0xf5efe0, roughness: 0.32, metalness: 0.05 });
 const backMaterial = new MeshStandardMaterial({ map: tileBackTexture, roughness: 0.3, metalness: 0.08 });
-const faceMaterials = new Map<string, MeshStandardMaterial>();
-function faceMaterial(tile: Tile): MeshStandardMaterial {
-  const key = `${tile.suit}-${tile.rank}`;
-  let m = faceMaterials.get(key);
-  if (!m) {
-    m = new MeshStandardMaterial({ map: getTileTexture(tile), roughness: 0.42, metalness: 0.0 });
-    faceMaterials.set(key, m);
-  }
-  return m;
-}
 
 const GOLD_HIGHLIGHT = new Color(0xffd166);
+const WARM_FACE_EMISSIVE = new Color(0xffca66);
+
+export interface TileFlight {
+  kind: FlightKind;
+  startPos: Vector3;
+  endPos: Vector3;
+  startQuat: Quaternion;
+  endQuat: Quaternion;
+  startScale: number;
+  endScale: number;
+  elapsed: number;
+  duration: number;
+  apex: number;
+  spinRad: number;
+}
 
 export class TileMesh extends Group {
   public tile: Tile;
@@ -46,11 +52,28 @@ export class TileMesh extends Group {
   public targetScale = 1;
   public glow = 1;
 
+  /** Base resting height and scale tracked separately from spring hover & bounce offsets. */
+  public restZ = 0;
+  public restScale = 1;
+  public hoverSpring: HoverSpringState = { value: 0, velocity: 0 };
+  public flight: TileFlight | null = null;
+  public settleTimer = -1;
+
+  private faceMat: MeshStandardMaterial;
+  private faceEmissive = 0;
+
   constructor(tile: Tile) {
     super();
     this.tile = tile;
+    this.faceMat = new MeshStandardMaterial({
+      map: getTileTexture(tile),
+      roughness: 0.42,
+      metalness: 0.0,
+      emissive: WARM_FACE_EMISSIVE.clone(),
+      emissiveIntensity: 0,
+    });
     // BoxGeometry groups: +x, -x, +y, -y, +z (face), -z (back)
-    this.mesh = new Mesh(tileGeometry, [bodyMaterial, bodyMaterial, bodyMaterial, bodyMaterial, faceMaterial(tile), backMaterial]);
+    this.mesh = new Mesh(tileGeometry, [bodyMaterial, bodyMaterial, bodyMaterial, bodyMaterial, this.faceMat, backMaterial]);
     this.add(this.mesh);
 
     const mat = new LineBasicMaterial({
@@ -67,7 +90,7 @@ export class TileMesh extends Group {
 
   /** mult <= 1 = outline hidden, > 1 = warm-gold outline shown (hover / last discard). */
   setGlow(mult: number) {
-    if (mult === this.glow) return;
+    if (Math.abs(mult - this.glow) < 0.005) return;
     this.glow = mult;
     const mat = this.edges.material as LineBasicMaterial;
     if (mult <= 1) {
@@ -78,6 +101,20 @@ export class TileMesh extends Group {
       mat.opacity = Math.min(1, 0.45 + (mult - 1) * 0.45);
       mat.color.copy(GOLD_HIGHLIGHT).multiplyScalar(Math.min(1.4, 0.9 + (mult - 1) * 0.35));
     }
+  }
+
+  /** Faint warm emissive lift on the tile face when hovered. */
+  setFaceEmissive(intensity: number) {
+    const clamped = Math.max(0, intensity);
+    if (Math.abs(clamped - this.faceEmissive) < 0.002) return;
+    this.faceEmissive = clamped;
+    this.faceMat.emissiveIntensity = clamped;
+  }
+
+  /** Release per-tile materials while preserving shared geometry and cached face textures. */
+  dispose() {
+    this.faceMat.dispose();
+    (this.edges.material as LineBasicMaterial).dispose();
   }
 }
 
