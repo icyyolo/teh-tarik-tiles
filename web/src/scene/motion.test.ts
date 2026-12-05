@@ -110,15 +110,15 @@ describe('Tile motion and hover spring helpers', () => {
     const landscapePhone = computeCameraFraming(844, 390);
     const desktop = computeCameraFraming(1280, 720);
 
-    // Portrait widens FOV so all 14 tiles fit horizontally and lifts lookY above bottom controls
-    expect(portrait.fov).toBeGreaterThan(68);
-    expect(portrait.lookY).toBeGreaterThan(0);
+    // Portrait widens FOV so all 14 tiles fit horizontally and raises hand above stacked bottom controls
+    expect(portrait.fov).toBeGreaterThan(70);
+    expect(portrait.lookY).toBeLessThan(-10);
 
-    // Short phone landscape moves closer & steeper for bigger tappable tiles
-    expect(landscapePhone.camY).toBeGreaterThan(desktop.camY);
-    expect(landscapePhone.camZ).toBeGreaterThan(desktop.camZ);
+    // Short phone landscape lifts table above bottom controls with wide enough framing
+    expect(landscapePhone.fov).toBeGreaterThan(desktop.fov);
+    expect(landscapePhone.lookY).toBeLessThan(desktop.lookY);
 
-    // Desktop keeps classic 40-degree framing
-    expect(desktop).toEqual({ fov: 40, camY: -38, camZ: 25, lookY: -2 });
+    // Desktop reserves clear bottom dock below the 14-tile hand row
+    expect(desktop).toEqual({ fov: 42, camY: -41, camZ: 30, lookY: -7.6 });
   });
 });

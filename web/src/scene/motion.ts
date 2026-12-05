@@ -154,33 +154,35 @@ export function computeCameraFraming(width: number, height: number): CameraFrami
   const safeH = Math.max(1, height);
   const aspect = Math.max(0.3, width / safeH);
 
-  // Short phone landscape (e.g. 844x390, aspect ~2.16, height <= 500): pull slightly closer & steeper
-  // so the standing human hand row fills more vertical pixels and stays comfortably tappable.
+  // Short phone landscape (e.g. 844x390): pull back and tilt lower so the hand row
+  // clears the bottom-left coach panel and bottom-right claim buttons completely.
   if (aspect >= 1.85 && safeH <= 520) {
     return {
-      fov: 43,
-      camY: -36,
-      camZ: 27,
-      lookY: -3.2,
+      fov: 45,
+      camY: -41,
+      camZ: 30,
+      lookY: -10.6,
     };
   }
 
+  // Desktop / standard landscape: frame the table cleanly in the upper ~74% so the bottom dock
+  // (Ah Ma coach panel + claim buttons) sits strictly below your 14 standing hand tiles.
   if (aspect >= 1.15) {
     return {
-      fov: 40,
-      camY: -38,
-      camZ: 25,
-      lookY: -2,
+      fov: 42,
+      camY: -41,
+      camZ: 30,
+      lookY: -7.6,
     };
   }
 
-  // Portrait / narrow screens (e.g. 390x844): widen FOV and step back so all 14 hand tiles fit
-  // while lifting lookY slightly so the hand sits cleanly above the bottom coach & claim bar.
+  // Portrait / narrow screens (e.g. 390x844): widen FOV to fit all 14 tiles horizontally
+  // and raise the hand row cleanly above the stacked claim bar + Ah Ma coach panel.
   const k = Math.min(1, (1.15 - aspect) / 0.7);
   return {
-    fov: 40 + 34 * k,
-    camY: -36 - 8 * k,
-    camZ: 30 + 6 * k,
-    lookY: -4.5 + 8.0 * k,
+    fov: 42 + 34 * k,
+    camY: -39 - 9 * k,
+    camZ: 32 + 8 * k,
+    lookY: -6.5 - 5.5 * k,
   };
 }

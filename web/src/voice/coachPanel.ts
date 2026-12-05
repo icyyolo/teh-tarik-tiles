@@ -56,6 +56,13 @@ export function mountCoach(
   bubble.setAttribute('aria-live', 'polite');
   bubble.hidden = true;
 
+  const closeBubbleBtn = document.createElement('button');
+  closeBubbleBtn.type = 'button';
+  closeBubbleBtn.className = 'ttt-coach-bubble-close';
+  closeBubbleBtn.textContent = '✕';
+  closeBubbleBtn.setAttribute('aria-label', 'Dismiss Ah Ma message');
+  closeBubbleBtn.title = 'Dismiss message';
+
   const heardEl = document.createElement('div');
   heardEl.className = 'ttt-coach-heard';
   heardEl.hidden = true;
@@ -68,7 +75,7 @@ export function mountCoach(
   statusEl.className = 'ttt-coach-status';
   statusEl.hidden = true;
 
-  bubble.append(heardEl, answerEl, statusEl);
+  bubble.append(closeBubbleBtn, heardEl, answerEl, statusEl);
 
   const controls = document.createElement('div');
   controls.className = 'ttt-coach-controls';
@@ -308,8 +315,13 @@ export function mountCoach(
       });
   };
 
+  const onDismissBubble = () => {
+    bubble.hidden = true;
+  };
+
   syncMuteButton();
   syncHintsButton();
+  closeBubbleBtn.addEventListener('click', onDismissBubble);
   muteBtn.addEventListener('click', onMuteClick);
   hintsBtn?.addEventListener('click', onHintsClick);
   pttBtn.addEventListener('pointerdown', onPointerDown);
@@ -322,6 +334,7 @@ export function mountCoach(
     unmounted = true;
     holding = false;
     activePointerId = null;
+    closeBubbleBtn.removeEventListener('click', onDismissBubble);
     muteBtn.removeEventListener('click', onMuteClick);
     hintsBtn?.removeEventListener('click', onHintsClick);
     pttBtn.removeEventListener('pointerdown', onPointerDown);
