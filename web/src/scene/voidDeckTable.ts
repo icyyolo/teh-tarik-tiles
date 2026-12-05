@@ -4,7 +4,7 @@ import {
   BoxGeometry, CylinderGeometry, SphereGeometry, TorusGeometry, RingGeometry,
   ShaderMaterial, CanvasTexture, SRGBColorSpace, RepeatWrapping,
   Vector3, Vector2, Raycaster, Group, Quaternion, Euler, Color, FogExp2,
-  ACESFilmicToneMapping, DoubleSide,
+  ACESFilmicToneMapping, DoubleSide, Sprite, SpriteMaterial,
 } from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
@@ -12,6 +12,17 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { MahjongGame, Tile } from '../engine/index.js';
 import { TileMesh, TILE_WIDTH, TILE_HEIGHT, TILE_DEPTH } from './tileMesh.js';
+import {
+  HDB_WINDOW_COLORS,
+  HdbWindowGrid,
+  LanternPose,
+  SteamPuffConfig,
+  SteamPuffSample,
+  computeFluorescentFlicker,
+  computeLanternEmissive,
+  computeLanternPose,
+  computeSteamPuff,
+} from './ambient.js';
 
 const TABLE_HALF = 18;
 const BLOOM_BASE = 0.16;
@@ -227,37 +238,80 @@ function makeLanternTexture(): CanvasTexture {
   return tex;
 }
 
-function makeHdbWindowTexture(seedOffset: number): CanvasTexture {
+interface HdbWindowBank {
+  canvas: HTMLCanvasElement;
+  ctx: CanvasRenderingContext2D;
+  texture: CanvasTexture;
+  grid: HdbWindowGrid;
+}
+
+const HDB_COLS = 6;
+const HDB_ROWS = 12;
+
+function redrawHdbWindowCell(bank: HdbWindowBank, idx: number) {
+  const r = Math.floor(idx / bank.grid.cols);
+  const c = idx - r * bank.grid.cols;
+  const state = bank.grid.states[idx];
+  bank.ctx.fillStyle = HDB_WINDOW_COLORS[state];
+  bank.ctx.fillRect(8 + c * 19, 6 + r * 21, 12, 10);
+}
+
+function createHdbWindowBank(seedOffset: number): HdbWindowBank {
   const canvas = document.createElement('canvas');
   canvas.width = 128;
   canvas.height = 256;
   const ctx = canvas.getContext('2d')!;
+  const grid = new HdbWindowGrid(HDB_COLS, HDB_ROWS, seedOffset);
 
-  ctx.fillStyle = '#24293d';
+  ctx.fillStyle = '#1b2033';
   ctx.fillRect(0, 0, 128, 256);
 
-  // Horizontal corridor bands + warm lit apartment windows
-  const cols = 6;
-  const rows = 12;
-  for (let r = 0; r < rows; r++) {
-    ctx.fillStyle = '#1b1f30';
+  // Horizontal corridor bands
+  ctx.fillStyle = '#131726';
+  for (let r = 0; r < HDB_ROWS; r++) {
     ctx.fillRect(0, r * 21, 128, 3);
-    for (let c = 0; c < cols; c++) {
-      const h = ((r * 31 + c * 17 + seedOffset * 13) % 11);
-      if (h < 4) {
-        ctx.fillStyle = h === 0 ? '#ffe49e' : '#ffd470';
-      } else if (h === 4) {
-        ctx.fillStyle = '#8fb8d9';
-      } else {
-        ctx.fillStyle = '#1a1e2e';
-      }
-      ctx.fillRect(8 + c * 19, 6 + r * 21, 12, 10);
-    }
   }
+
+  const texture = new CanvasTexture(canvas);
+  texture.colorSpace = SRGBColorSpace;
+  const bank: HdbWindowBank = { canvas, ctx, texture, grid };
+  for (let i = 0; i < grid.states.length; i++) {
+    redrawHdbWindowCell(bank, i);
+  }
+  return bank;
+}
+
+function makeSteamTexture(): CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 64;
+  canvas.height = 64;
+  const ctx = canvas.getContext('2d')!;
+  ctx.clearRect(0, 0, 64, 64);
+
+  const g1 = ctx.createRadialGradient(30, 32, 2, 30, 32, 26);
+  g1.addColorStop(0, 'rgba(255, 249, 238, 0.72)');
+  g1.addColorStop(0.45, 'rgba(255, 247, 234, 0.28)');
+  g1.addColorStop(1, 'rgba(255, 247, 234, 0)');
+  ctx.fillStyle = g1;
+  ctx.fillRect(0, 0, 64, 64);
+
+  // Slightly offset secondary soft wisp so puffs feel organic
+  const g2 = ctx.createRadialGradient(36, 28, 1, 36, 28, 20);
+  g2.addColorStop(0, 'rgba(255, 250, 240, 0.45)');
+  g2.addColorStop(0.5, 'rgba(255, 248, 235, 0.16)');
+  g2.addColorStop(1, 'rgba(255, 248, 235, 0)');
+  ctx.fillStyle = g2;
+  ctx.fillRect(0, 0, 64, 64);
 
   const tex = new CanvasTexture(canvas);
   tex.colorSpace = SRGBColorSpace;
   return tex;
+}
+
+interface SteamPuffInstance {
+  sprite: Sprite;
+  material: SpriteMaterial;
+  config: SteamPuffConfig;
 }
 
 interface RingEffect {
@@ -309,9 +363,28 @@ export class VoidDeckTable {
   private landingBounces = new Map<number, number>();
 
   private lanternPivots: Group[] = [];
+  private lanternBodyMats: MeshStandardMaterial[] = [];
   private lanternLights: PointLight[] = [];
   private lanternSwingAmp = 0;
   private lightSurge = 0;
+
+  private hdbBanks: HdbWindowBank[] = [];
+  private skylineStripMats: MeshStandardMaterial[] = [];
+  private skylineTimer = 0;
+  private skylineBankCursor = 0;
+  private skylineChangedBuf = new Int32Array(4);
+
+  private flickerTubeMat: MeshStandardMaterial | null = null;
+  private flickerLight: PointLight | null = null;
+
+  private steamPuffs: SteamPuffInstance[] = [];
+  private reducedMotion = false;
+  private reducedMotionQuery: MediaQueryList | null = null;
+
+  private tmpTarget = new Vector3();
+  private tmpLanternPose: LanternPose = { rotX: 0, rotY: 0 };
+  private tmpSteamSample: SteamPuffSample = { x: 0, y: 0, z: 0, scale: 1, opacity: 0 };
+  private raycastHandMeshes: Mesh[] = [];
 
   private ringPool: RingEffect[] = [];
   private confettiPool: ConfettiPiece[] = [];
@@ -343,9 +416,14 @@ export class VoidDeckTable {
 
     // Twilight sky fill + concrete bounce + crisp overhead void-deck key light + warm CNY lantern point lights
     this.scene.add(new HemisphereLight(0x8899d4, 0x45352b, 0.85));
-    const key = new DirectionalLight(0xfff0d6, 1.35);
+    const key = new DirectionalLight(0xfff0d6, 1.22);
     key.position.set(-12, -26, 38);
     this.scene.add(key);
+
+    // Matching soft warm fluorescent fill above table so all four seats & tile faces stay evenly crisp
+    const ceilingFill = new PointLight(0xfff2d8, 22, 85, 1.45);
+    ceilingFill.position.set(0, 4, 15.5);
+    this.scene.add(ceilingFill);
 
     for (const lx of [-20, 20]) {
       const pt = new PointLight(0xff6b35, 18, 60, 1.5);
@@ -354,10 +432,17 @@ export class VoidDeckTable {
       this.lanternLights.push(pt);
     }
 
+    if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+      this.reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+      this.reducedMotion = this.reducedMotionQuery.matches;
+      this.reducedMotionQuery.addEventListener('change', this.onReducedMotionChange);
+    }
+
     this.setupEnvironment();
     this.setupSkyline();
     this.setupTable();
     this.setupPillars();
+    this.setupCeilingLights();
     this.setupLanterns();
     this.setupProps();
     this.setupPools();
@@ -369,6 +454,10 @@ export class VoidDeckTable {
     canvas.addEventListener('pointermove', this.onMouseMove);
     canvas.addEventListener('click', this.onClick);
   }
+
+  private onReducedMotionChange = (e: MediaQueryListEvent) => {
+    this.reducedMotion = e.matches;
+  };
 
   private setupEnvironment() {
     // Concrete void-deck slab
@@ -432,22 +521,60 @@ export class VoidDeckTable {
   }
 
   private setupSkyline() {
-    const texA = makeHdbWindowTexture(1);
-    const texB = makeHdbWindowTexture(5);
-    const matA = new MeshStandardMaterial({ map: texA, emissiveMap: texA, emissive: new Color(0xffd470), emissiveIntensity: 0.55, roughness: 0.85 });
-    const matB = new MeshStandardMaterial({ map: texB, emissiveMap: texB, emissive: new Color(0xffd470), emissiveIntensity: 0.5, roughness: 0.85 });
+    const bankA = createHdbWindowBank(1);
+    const bankB = createHdbWindowBank(5);
+    this.hdbBanks.push(bankA, bankB);
 
-    const blocks: [number, number, number, number, number, number][] = [
-      [-58, 112, 22, 10, 22, 0],
-      [-26, 126, 20, 10, 26, 1],
-      [4, 118, 22, 10, 20, 0],
-      [34, 128, 20, 10, 25, 1],
-      [64, 114, 22, 10, 21, 0],
+    const matA = new MeshStandardMaterial({
+      map: bankA.texture,
+      emissiveMap: bankA.texture,
+      emissive: new Color(0xffffff),
+      emissiveIntensity: 0.85,
+      roughness: 0.88,
+    });
+    const matB = new MeshStandardMaterial({
+      map: bankB.texture,
+      emissiveMap: bankB.texture,
+      emissive: new Color(0xffffff),
+      emissiveIntensity: 0.8,
+      roughness: 0.88,
+    });
+
+    // Reusable geometry & materials for festive CNY roofline light strips
+    const stripGeo = new BoxGeometry(1, 0.65, 0.55);
+    const redStripMat = new MeshStandardMaterial({
+      color: 0xff4040,
+      emissive: new Color(0xff2a2a),
+      emissiveIntensity: 1.25,
+      roughness: 0.35,
+    });
+    const goldStripMat = new MeshStandardMaterial({
+      color: 0xffd65c,
+      emissive: new Color(0xffc633),
+      emissiveIntensity: 1.25,
+      roughness: 0.35,
+    });
+    this.skylineStripMats.push(redStripMat, goldStripMat);
+
+    // [x, y, w, d, h, windowBankIdx, cnyStrip: 0=none, 1=red, 2=gold]
+    const blocks: [number, number, number, number, number, number, number][] = [
+      [-58, 112, 22, 10, 22, 0, 0],
+      [-26, 126, 20, 10, 26, 1, 1],
+      [4, 118, 22, 10, 20, 0, 2],
+      [34, 128, 20, 10, 25, 1, 0],
+      [64, 114, 22, 10, 21, 0, 1],
     ];
-    for (const [x, y, w, d, h, mIdx] of blocks) {
+    for (const [x, y, w, d, h, mIdx, stripType] of blocks) {
       const slab = new Mesh(new BoxGeometry(w, d, h), mIdx === 0 ? matA : matB);
       slab.position.set(x, y, -10.5 + h / 2);
       this.scene.add(slab);
+
+      if (stripType > 0) {
+        const strip = new Mesh(stripGeo, stripType === 1 ? redStripMat : goldStripMat);
+        strip.scale.set(w + 0.3, 1, 1);
+        strip.position.set(x, y - d / 2 - 0.15, -10.5 + h - 0.35);
+        this.scene.add(strip);
+      }
     }
   }
 
@@ -556,14 +683,63 @@ export class VoidDeckTable {
     }
   }
 
+  private setupCeilingLights() {
+    // 3 void-deck ceiling fluorescent tube fixtures mounted high near the pillars, clear of the table camera view
+    const battenGeo = new BoxGeometry(11.4, 0.65, 0.25);
+    const tubeGeo = new BoxGeometry(11.0, 0.26, 0.18);
+    const endCapGeo = new BoxGeometry(0.24, 0.48, 0.30);
+
+    const battenMat = new MeshStandardMaterial({ color: 0xd2d0c8, roughness: 0.7, metalness: 0.15 });
+    const steadyTubeMat = new MeshStandardMaterial({
+      color: 0xfff8e7,
+      emissive: new Color(0xffeed0),
+      emissiveIntensity: 1.35,
+      roughness: 0.2,
+    });
+    const flickerTubeMat = new MeshStandardMaterial({
+      color: 0xfff8e7,
+      emissive: new Color(0xffeed0),
+      emissiveIntensity: 1.35,
+      roughness: 0.2,
+    });
+    this.flickerTubeMat = flickerTubeMat;
+
+    const addFixture = (x: number, y: number, z: number, rotZ: number, flickers: boolean) => {
+      const fixture = new Group();
+      fixture.position.set(x, y, z);
+      fixture.rotation.z = rotZ;
+
+      const batten = new Mesh(battenGeo, battenMat);
+      fixture.add(batten);
+
+      const tube = new Mesh(tubeGeo, flickers ? flickerTubeMat : steadyTubeMat);
+      tube.position.z = -0.22;
+      fixture.add(tube);
+
+      const leftCap = new Mesh(endCapGeo, battenMat);
+      leftCap.position.set(-5.55, 0, -0.14);
+      fixture.add(leftCap);
+
+      const rightCap = new Mesh(endCapGeo, battenMat);
+      rightCap.position.set(5.55, 0, -0.14);
+      fixture.add(rightCap);
+
+      this.scene.add(fixture);
+    };
+
+    // Rear bay between back pillars + flanking bays along the left and right pillar corridors
+    addFixture(0, 21.5, 14.2, 0, false);
+    addFixture(-24.5, 6, 13.8, Math.PI / 2, false);
+    addFixture(24.5, 6, 13.8, Math.PI / 2, true);
+
+    const flickerLight = new PointLight(0xfff0d0, 10, 52, 1.5);
+    flickerLight.position.set(24.5, 6, 13.0);
+    this.scene.add(flickerLight);
+    this.flickerLight = flickerLight;
+  }
+
   private setupLanterns() {
     const lanternTex = makeLanternTexture();
-    const bodyMat = new MeshStandardMaterial({
-      map: lanternTex,
-      emissive: new Color(0xb81d1d),
-      emissiveIntensity: 0.65,
-      roughness: 0.48,
-    });
     const goldMat = new MeshStandardMaterial({ color: 0xf5c242, metalness: 0.7, roughness: 0.25 });
     const tasselMat = new MeshStandardMaterial({ color: 0xd92626, roughness: 0.65 });
     const cordMat = new MeshStandardMaterial({ color: 0x3b2618, roughness: 0.8 });
@@ -588,6 +764,13 @@ export class VoidDeckTable {
       cord.position.z = -0.5;
       pivot.add(cord);
 
+      // Per-lantern material reusing shared texture/geometry for independent slow warm emissive glow
+      const bodyMat = new MeshStandardMaterial({
+        map: lanternTex,
+        emissive: new Color(0xd12c1a),
+        emissiveIntensity: 0.72,
+        roughness: 0.45,
+      });
       const body = new Mesh(bodyGeo, bodyMat);
       body.scale.set(1, 1, 0.78);
       body.position.z = -1.95;
@@ -610,6 +793,7 @@ export class VoidDeckTable {
 
       this.scene.add(pivot);
       this.lanternPivots.push(pivot);
+      this.lanternBodyMats.push(bodyMat);
     };
 
     const xs = [-16, -8, 0, 8, 16];
@@ -736,6 +920,39 @@ export class VoidDeckTable {
     froth.position.set(-0.35, -1.05, -2.02);
     snackGroup.add(froth);
 
+    // Rising steam wisps above the teh tarik mug (reusing one radial-gradient CanvasTexture)
+    const steamTex = makeSteamTexture();
+    const puffCount = 6;
+    for (let i = 0; i < puffCount; i++) {
+      const material = new SpriteMaterial({
+        map: steamTex,
+        color: 0xfff6e8,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+      });
+      const sprite = new Sprite(material);
+      sprite.position.set(-0.35, -1.05, -1.94);
+      snackGroup.add(sprite);
+
+      this.steamPuffs.push({
+        sprite,
+        material,
+        config: {
+          phase: i / puffCount,
+          speed: 0.19 + (i % 3) * 0.025,
+          driftX: 0.25 + (i % 2 === 0 ? 0.14 : -0.08),
+          driftY: 0.12 + ((i + 1) % 3) * 0.08,
+          swirlFreq: 0.85 + (i % 3) * 0.2,
+          swirlAmp: 0.22 + (i % 2) * 0.08,
+          maxRise: 3.3 + (i % 3) * 0.3,
+          startScale: 0.55 + (i % 2) * 0.08,
+          endScale: 1.95 + (i % 3) * 0.18,
+          peakOpacity: 0.22 + (i % 2) * 0.05,
+        },
+      });
+    }
+
     this.scene.add(snackGroup);
   }
 
@@ -828,7 +1045,7 @@ export class VoidDeckTable {
     const a = window.innerWidth / window.innerHeight;
     if (a >= 1.15) {
       this.camera.fov = 40;
-      this.camY = -36; this.camZ = 30; this.lookY = -4.5;
+      this.camY = -38; this.camZ = 25; this.lookY = -2;
     } else {
       // Fit the ~40-unit-wide hand row: wider fov and higher camera as the screen narrows.
       const k = Math.min(1, (1.15 - a) / 0.7);
@@ -1018,17 +1235,60 @@ export class VoidDeckTable {
     this.lanternSwingAmp = Math.max(0, this.lanternSwingAmp - dt * 0.11);
     this.lightSurge = Math.max(0, this.lightSurge - dt * 0.65);
 
-    const surgeIntensity = 18 * (1 + this.lightSurge * 0.8);
-    for (const pt of this.lanternLights) {
-      pt.intensity = surgeIntensity;
+    const glowBreathScale = this.reducedMotion ? 0.025 : 0.08;
+    for (let i = 0; i < this.lanternLights.length; i++) {
+      const breath = 1 + Math.sin(this.time * 0.58 + i * 1.7) * glowBreathScale;
+      this.lanternLights[i].intensity = 18 * (breath + this.lightSurge * 0.8);
     }
 
-    // Overhead lanterns idle sway + damped swing on melds/win
+    // Overhead lanterns: gentle out-of-phase idle sway + damped swing on melds/win + slow warm glow pulse
     for (let i = 0; i < this.lanternPivots.length; i++) {
-      const idle = Math.sin(this.time * 1.35 + i * 0.85) * 0.035;
-      const swing = Math.sin(this.time * 5.2 + i * 0.5) * this.lanternSwingAmp;
-      this.lanternPivots[i].rotation.y = idle + swing;
-      this.lanternPivots[i].rotation.x = Math.cos(this.time * 1.1 + i) * 0.02;
+      computeLanternPose(this.time, i, this.lanternSwingAmp, this.reducedMotion, this.tmpLanternPose);
+      this.lanternPivots[i].rotation.y = this.tmpLanternPose.rotY;
+      this.lanternPivots[i].rotation.x = this.tmpLanternPose.rotX;
+      this.lanternBodyMats[i].emissiveIntensity = computeLanternEmissive(
+        this.time,
+        i,
+        this.lightSurge,
+        this.reducedMotion,
+      );
+    }
+
+    // HDB skyline: toggle a few random windows on one small 128x256 bank per tick + gentle CNY roofline shimmer
+    if (this.hdbBanks.length > 0) {
+      this.skylineTimer += dt;
+      const flickerInterval = this.reducedMotion ? 3.2 : 0.85;
+      if (this.skylineTimer >= flickerInterval) {
+        this.skylineTimer -= flickerInterval;
+        const bank = this.hdbBanks[this.skylineBankCursor];
+        this.skylineBankCursor = (this.skylineBankCursor + 1) % this.hdbBanks.length;
+        const toggleCount = this.reducedMotion ? 1 : 3;
+        const changed = bank.grid.stepFlicker(toggleCount, this.skylineChangedBuf);
+        for (let i = 0; i < changed; i++) {
+          redrawHdbWindowCell(bank, this.skylineChangedBuf[i]);
+        }
+        bank.texture.needsUpdate = true;
+      }
+      const stripPulseAmp = this.reducedMotion ? 0.04 : 0.14;
+      for (let i = 0; i < this.skylineStripMats.length; i++) {
+        this.skylineStripMats[i].emissiveIntensity = 1.25 + Math.sin(this.time * 0.9 + i * 1.9) * stripPulseAmp;
+      }
+    }
+
+    // Subtle occasional fluorescent flicker on one ceiling void-deck tube
+    if (this.flickerTubeMat && this.flickerLight) {
+      const tubeFactor = computeFluorescentFlicker(this.time, this.reducedMotion);
+      this.flickerTubeMat.emissiveIntensity = 1.35 * tubeFactor;
+      this.flickerLight.intensity = 10 * tubeFactor;
+    }
+
+    // Rising steam wisps above the teh tarik mug on the corner snack stool
+    for (let i = 0; i < this.steamPuffs.length; i++) {
+      const puff = this.steamPuffs[i];
+      computeSteamPuff(this.time, -0.35, -1.05, -1.94, puff.config, this.reducedMotion, this.tmpSteamSample);
+      puff.sprite.position.set(this.tmpSteamSample.x, this.tmpSteamSample.y, this.tmpSteamSample.z);
+      puff.sprite.scale.set(this.tmpSteamSample.scale, this.tmpSteamSample.scale, 1);
+      puff.material.opacity = this.tmpSteamSample.opacity;
     }
 
     // Expanding felt rings (discard dust motes & meld gold stamp)
@@ -1078,8 +1338,13 @@ export class VoidDeckTable {
     let hovered: TileMesh | null = null;
     if (isHumanDiscardPhase) {
       this.raycaster.setFromCamera(this.mouse, this.camera);
-      const hand = game.players[0].hand.map((t) => this.tileMeshes.get(t.id)).filter((m): m is TileMesh => !!m);
-      const hit = this.raycaster.intersectObjects(hand.map((m) => m.mesh), false)[0];
+      this.raycastHandMeshes.length = 0;
+      const handTiles = game.players[0].hand;
+      for (let i = 0; i < handTiles.length; i++) {
+        const tm = this.tileMeshes.get(handTiles[i].id);
+        if (tm) this.raycastHandMeshes.push(tm.mesh);
+      }
+      const hit = this.raycaster.intersectObjects(this.raycastHandMeshes, false)[0];
       if (hit) hovered = hit.object.parent as TileMesh;
     }
     this.hoveredTileId = hovered ? hovered.tile.id : null;
@@ -1087,9 +1352,10 @@ export class VoidDeckTable {
 
     const k = 1 - Math.exp(-dt * 11);
     const pulse = 1.45 + Math.sin(this.time * 7) * 0.4;
+    const target = this.tmpTarget;
     for (const m of this.tileMeshes.values()) {
       const isHover = m === hovered;
-      const target = m.targetPos.clone();
+      target.copy(m.targetPos);
       if (isHover) target.z += 0.9;
 
       // Parabolic arc lift while flying + felt dust ring & tiny bounce on discard landing
