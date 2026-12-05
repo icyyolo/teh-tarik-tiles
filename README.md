@@ -1,6 +1,6 @@
-# Teh Tarik Tiles — Neon
+# Teh Tarik Tiles — Void Deck
 
-Learn Singapore mahjong by voice so you can play with family. A 2.5D neon-arcade
+Learn Singapore mahjong by voice so you can play with family. A 2.5D HDB void-deck (CNY)
 mahjong table in the browser: you vs 3 local bots, Singapore rules (148 tiles with
 flowers, seasons and animals), simple tai scoring.
 
