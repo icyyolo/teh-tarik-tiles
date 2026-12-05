@@ -6,7 +6,7 @@ flowers, seasons and animals), simple tai scoring.
 
 ## Stack
 - `web/` — Vite + TypeScript + Three.js (all visuals generated in code), mahjong engine in `web/src/engine/` (vitest)
-- `server/` — Express (TypeScript): serves the built app, `POST /api/gemini/*` routes (key from `GEMINI_API_KEY`, server-side only)
+- `server/` — Express (TypeScript): serves the built app, `POST /api/gemini/*` routes (Vertex AI, default model `gemini-4-hydrogen`, project `justbuildlah26sin-6760`, location `global`; auth via the Cloud Run service account, no API key; override with `GEMINI_MODEL` / `GOOGLE_CLOUD_PROJECT` / `GOOGLE_CLOUD_LOCATION`)
 - `Dockerfile` — Cloud Run image, listens on `$PORT`
 
 ## Run
