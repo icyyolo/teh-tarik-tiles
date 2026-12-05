@@ -32,15 +32,20 @@ export class HUD {
   private tilesLeft = document.getElementById('tiles-left')!;
   private muteBtn = document.getElementById('mute-btn') as HTMLButtonElement | null;
   private statusLine = document.getElementById('status-line')!;
+  private botPlatesRoot = document.getElementById('bot-plates');
   private claimBar = document.getElementById('claim-bar')!;
   private comboFlash = document.getElementById('combo-flash')!;
   private resultPanel = document.getElementById('result-panel')!;
   private bannerHideTimer: ReturnType<typeof setTimeout> | null = null;
+  private botPlates = new Map<1 | 2 | 3, { root: HTMLElement; windEl: HTMLElement; bubbleEl: HTMLElement }>();
+  private botSpeechTimers = new Map<1 | 2 | 3, ReturnType<typeof setTimeout>>();
 
   public onClaimDecision: ((claim: Claim) => void) | null = null;
   public onPlayAgain: (() => void) | null = null;
 
   constructor() {
+    this.initBotPlates();
+
     // Result panel structure
     this.resultPanel.innerHTML = `
       <h2 id="result-title"></h2>
@@ -65,6 +70,86 @@ export class HUD {
     });
   }
 
+  private initBotPlates() {
+    if (!this.botPlatesRoot) return;
+    this.botPlatesRoot.replaceChildren();
+    const specs: Array<{ seat: 1 | 2 | 3; name: string; windChar: string }> = [
+      { seat: 1, name: 'Auntie Mei', windChar: '南' },
+      { seat: 2, name: 'Uncle Lim', windChar: '西' },
+      { seat: 3, name: 'Ah Boy', windChar: '北' },
+    ];
+    for (const spec of specs) {
+      const root = document.createElement('div');
+      root.className = `bot-plate bot-plate--${spec.seat}`;
+      root.dataset.seat = String(spec.seat);
+
+      const bubbleEl = document.createElement('div');
+      bubbleEl.className = 'bot-bubble hidden';
+      bubbleEl.setAttribute('role', 'status');
+
+      const card = document.createElement('div');
+      card.className = 'bot-plate-card';
+
+      const windEl = document.createElement('span');
+      windEl.className = 'bot-plate-wind';
+      windEl.textContent = spec.windChar;
+
+      const nameEl = document.createElement('span');
+      nameEl.className = 'bot-plate-name';
+      nameEl.textContent = spec.name;
+
+      card.append(windEl, nameEl);
+      root.append(bubbleEl, card);
+      this.botPlatesRoot.append(root);
+      this.botPlates.set(spec.seat, { root, windEl, bubbleEl });
+    }
+  }
+
+  public showBotSpeech(seat: 1 | 2 | 3, text: string, durationMs = 3000) {
+    const plate = this.botPlates.get(seat);
+    if (!plate) return;
+
+    const existing = this.botSpeechTimers.get(seat);
+    if (existing) clearTimeout(existing);
+
+    plate.bubbleEl.textContent = text;
+    plate.bubbleEl.classList.remove('hidden');
+    // Trigger CSS transition cleanly
+    void plate.bubbleEl.offsetWidth;
+    plate.bubbleEl.classList.add('is-visible');
+
+    const holdMs = Math.max(durationMs + 450, 2800);
+    const timer = setTimeout(() => {
+      this.hideBotSpeech(seat);
+    }, holdMs);
+    this.botSpeechTimers.set(seat, timer);
+  }
+
+  public hideBotSpeech(seat: 1 | 2 | 3) {
+    const existing = this.botSpeechTimers.get(seat);
+    if (existing) {
+      clearTimeout(existing);
+      this.botSpeechTimers.delete(seat);
+    }
+    const plate = this.botPlates.get(seat);
+    if (!plate) return;
+    plate.bubbleEl.classList.remove('is-visible');
+    plate.bubbleEl.classList.add('hidden');
+  }
+
+  public setBotTalking(seat: 1 | 2 | 3, on: boolean) {
+    const plate = this.botPlates.get(seat);
+    if (!plate) return;
+    plate.root.classList.toggle('is-talking', on);
+  }
+
+  public clearBotSpeech() {
+    for (const seat of [1, 2, 3] as const) {
+      this.hideBotSpeech(seat);
+      this.setBotTalking(seat, false);
+    }
+  }
+
   private syncMuteButton(muted: boolean) {
     if (!this.muteBtn) return;
     this.muteBtn.textContent = muted ? '🔇' : '🔊';
@@ -85,6 +170,7 @@ export class HUD {
     // Turn Indicator
     const names = ['You', 'Auntie Mei', 'Uncle Lim', 'Ah Boy'];
     const winds = ['East', 'South', 'West', 'North'];
+    const windChars = ['東', '南', '西', '北'];
     let turnHtml = '';
     for (let i = 0; i < 4; i++) {
       const p = game.players[i];
@@ -93,6 +179,14 @@ export class HUD {
       if (i < 3) turnHtml += ' | ';
     }
     this.turnIndicator.innerHTML = turnHtml;
+
+    // Update bot nameplates wind + active turn state
+    for (const seat of [1, 2, 3] as const) {
+      const plate = this.botPlates.get(seat);
+      if (!plate) continue;
+      plate.windEl.textContent = windChars[game.players[seat].seatWind] ?? '南';
+      plate.root.classList.toggle('is-active', game.phase !== 'ended' && game.turn === seat);
+    }
 
     // Tiles left
     this.tilesLeft.textContent = `Tiles: ${game.tilesLeft()}`;

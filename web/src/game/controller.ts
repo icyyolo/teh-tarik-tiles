@@ -2,21 +2,32 @@ import { MahjongGame, Claim, botChooseDiscard, botChooseClaim, botSelfAction, ti
 import { VoidDeckTable } from '../scene/voidDeckTable.js';
 import { HUD } from '../ui/hud.js';
 import { playChime, playClack, playDraw, playGong } from '../audio/sfx.js';
+import { Voice } from '../voice/voice.js';
+import { planBotReaction } from './voiceBridge.js';
+
+export interface GameControllerOptions {
+  voice?: Voice;
+  autoStart?: boolean;
+}
 
 export class GameController {
   public game: MahjongGame;
   private table: VoidDeckTable;
   private hud: HUD;
+  private voice: Voice | null;
   private autoplay: boolean = false;
   private delayMs: number = 700;
+  private handNumber = 0;
+  private started = false;
 
   private actionTimeout: ReturnType<typeof setTimeout> | null = null;
   private seenEvents = 0;
 
-  constructor(table: VoidDeckTable, hud: HUD) {
+  constructor(table: VoidDeckTable, hud: HUD, options: GameControllerOptions = {}) {
     this.table = table;
     this.hud = hud;
-    
+    this.voice = options.voice ?? null;
+
     const params = new URLSearchParams(window.location.search);
     if (params.get('autoplay') === '1') {
       this.autoplay = true;
@@ -27,7 +38,7 @@ export class GameController {
     (window as any).__game = this.game;
 
     this.table.onClickDiscard = (tileId: number) => {
-      if (this.game.phase === 'discard' && this.game.turn === 0 && !this.autoplay) {
+      if (this.started && this.game.phase === 'discard' && this.game.turn === 0 && !this.autoplay) {
         try {
           this.game.discard(0, tileId);
           this.hud.hideClaimOptions();
@@ -46,6 +57,9 @@ export class GameController {
 
     this.hud.onPlayAgain = () => {
       if (this.actionTimeout) clearTimeout(this.actionTimeout);
+      this.voice?.stop();
+      this.hud.clearBotSpeech();
+      this.handNumber += 1;
       this.game = new MahjongGame({ seed: Date.now() });
       (window as any).__game = this.game;
       this.seenEvents = 0;
@@ -57,7 +71,21 @@ export class GameController {
 
     this.table.syncGame(this.game);
     this.hud.update(this.game);
+
+    const shouldStart = options.autoStart !== false || this.autoplay;
+    if (shouldStart) {
+      this.start();
+    }
+  }
+
+  public start() {
+    if (this.started) return;
+    this.started = true;
     this.step();
+  }
+
+  public isStarted(): boolean {
+    return this.started;
   }
 
   private schedule(fn: () => void, ms: number = this.delayMs) {
@@ -90,6 +118,13 @@ export class GameController {
         playGong();
         this.table.triggerComboFlash();
         this.hud.triggerComboFlash('HUAT AH!');
+      }
+
+      if (this.voice && !this.autoplay) {
+        const plan = planBotReaction(e, this.game, this.handNumber);
+        if (plan) {
+          void this.voice.react(plan.seat, plan.event, plan.detail);
+        }
       }
     }
   }

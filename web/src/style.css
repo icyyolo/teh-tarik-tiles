@@ -73,6 +73,43 @@ body, html {
   gap: 6px;
 }
 
+#hud-top-right-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+#auth-topbar {
+  pointer-events: auto;
+}
+
+#auth-topbar .ttt-auth-btn {
+  padding: 5px 11px;
+  font-size: 0.78rem;
+}
+
+#auth-topbar .ttt-auth-chip {
+  padding: 3px 5px 3px 4px;
+  gap: 6px;
+}
+
+#auth-topbar .ttt-auth-avatar,
+#auth-topbar .ttt-auth-avatar-fallback {
+  width: 22px;
+  height: 22px;
+  font-size: 0.72rem;
+}
+
+#auth-topbar .ttt-auth-name {
+  font-size: 0.78rem;
+  max-width: 90px;
+}
+
+#auth-topbar .ttt-auth-signout {
+  padding: 3px 8px;
+  font-size: 0.72rem;
+}
+
 #turn-indicator,
 #tiles-left,
 #mute-btn {
@@ -418,6 +455,132 @@ body, html {
   margin-top: 6px;
 }
 
+/* Bot seat nameplates & speech bubbles */
+#bot-plates {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 8;
+}
+
+.bot-plate {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+}
+
+.bot-plate--1 {
+  right: 16px;
+  top: 44%;
+  transform: translateY(-50%);
+  align-items: flex-end;
+}
+
+.bot-plate--2 {
+  top: 104px;
+  left: 50%;
+  transform: translateX(-50%);
+  align-items: center;
+}
+
+.bot-plate--3 {
+  left: 16px;
+  top: 44%;
+  transform: translateY(-50%);
+  align-items: flex-start;
+}
+
+.bot-plate-card {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(15, 36, 30, 0.86);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1.5px solid rgba(245, 194, 66, 0.42);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.36);
+  color: #fff8ea;
+  font-size: 0.86rem;
+  font-weight: 700;
+  white-space: nowrap;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
+}
+
+.bot-plate.is-active .bot-plate-card {
+  border-color: #f5c242;
+  background: rgba(30, 58, 46, 0.94);
+  box-shadow: 0 0 14px rgba(245, 194, 66, 0.35), 0 4px 16px rgba(0, 0, 0, 0.4);
+}
+
+.bot-plate.is-talking .bot-plate-card {
+  border-color: #ffd866;
+  background: rgba(88, 22, 26, 0.94);
+  box-shadow: 0 0 0 2px rgba(245, 194, 66, 0.45), 0 0 22px rgba(245, 194, 66, 0.65);
+}
+
+.bot-plate-wind {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: rgba(245, 194, 66, 0.2);
+  border: 1px solid rgba(245, 194, 66, 0.6);
+  color: #f5c242;
+  font-size: 0.76rem;
+  font-weight: 800;
+}
+
+.bot-plate-name {
+  letter-spacing: 0.01em;
+}
+
+.bot-bubble {
+  position: relative;
+  max-width: 220px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: rgba(255, 248, 234, 0.96);
+  color: #241614;
+  border: 1.5px solid #e8b84b;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42);
+  font-size: 0.84rem;
+  font-weight: 600;
+  line-height: 1.35;
+  opacity: 0;
+  transform: translateY(4px) scale(0.96);
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+
+.bot-bubble.is-visible {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+.bot-plate--2 .bot-bubble {
+  order: 2;
+  text-align: center;
+}
+
+.bot-plate--1 .bot-bubble {
+  text-align: right;
+}
+
+/* Ah Ma voice coach slot bottom-left */
+#coach-slot {
+  position: absolute;
+  left: 16px;
+  bottom: 16px;
+  z-index: 12;
+  pointer-events: none;
+}
+
 /* Phone portrait: compact HUD so it does not cover the table */
 @media (max-width: 600px) {
   #hud-top { flex-wrap: wrap; gap: 6px; padding: 6px 8px; font-size: 11px; }
@@ -429,4 +592,10 @@ body, html {
   #combo-flash.cny-banner--win { min-width: 240px; padding: 14px 34px 12px; }
   #status-line { top: auto; bottom: 8px; font-size: 12px; max-width: 92vw; }
   #claim-bar { bottom: 44px; flex-wrap: wrap; justify-content: center; max-width: 96vw; }
+  .bot-plate--1 { right: 6px; top: 36%; }
+  .bot-plate--2 { top: 82px; }
+  .bot-plate--3 { left: 6px; top: 36%; }
+  .bot-plate-card { padding: 4px 8px; font-size: 0.72rem; gap: 5px; }
+  .bot-bubble { max-width: 155px; padding: 6px 8px; font-size: 0.74rem; }
+  #coach-slot { left: 8px; bottom: 42px; }
 }
