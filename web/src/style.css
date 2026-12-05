@@ -252,3 +252,12 @@ body, html {
   font-weight: 500;
   margin-top: 6px;
 }
+
+/* Phone portrait: compact HUD so it does not cover the table */
+@media (max-width: 600px) {
+  #hud-top { flex-wrap: wrap; gap: 6px; padding: 6px 8px; font-size: 11px; }
+  #turn-indicator { font-size: 11px; padding: 4px 8px; line-height: 1.6; border-radius: 14px; }
+  #tiles-left { font-size: 11px; padding: 4px 8px; }
+  #status-line { top: auto; bottom: 8px; font-size: 12px; max-width: 92vw; }
+  #claim-bar { bottom: 44px; flex-wrap: wrap; justify-content: center; max-width: 96vw; }
+}

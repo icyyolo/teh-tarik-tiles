@@ -365,6 +365,7 @@ export class VoidDeckTable {
 
     this.updateCamera(0);
     window.addEventListener('resize', this.onResize);
+    this.onResize();
     canvas.addEventListener('pointermove', this.onMouseMove);
     canvas.addEventListener('click', this.onClick);
   }
@@ -819,7 +820,25 @@ export class VoidDeckTable {
     });
   }
 
+  /** Camera framing per aspect ratio: landscape tilted view, portrait (phone) steeper and further back. */
+  private camY = -33;
+  private camZ = 30;
+  private lookY = -2.5;
+  private fitCamera() {
+    const a = window.innerWidth / window.innerHeight;
+    if (a >= 1.15) {
+      this.camera.fov = 40;
+      this.camY = -36; this.camZ = 30; this.lookY = -4.5;
+    } else {
+      // Fit the ~40-unit-wide hand row: wider fov and higher camera as the screen narrows.
+      const k = Math.min(1, (1.15 - a) / 0.7);
+      this.camera.fov = 40 + 34 * k;
+      this.camY = -36 - 8 * k; this.camZ = 30 + 6 * k; this.lookY = -4.5 + 7 * k;
+    }
+  }
+
   private onResize = () => {
+    this.fitCamera();
     this.camera.aspect = window.innerWidth / window.innerHeight;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(window.innerWidth, window.innerHeight);
@@ -927,17 +946,17 @@ export class VoidDeckTable {
         bx -= TILE_WIDTH * 0.62;
       }
 
-      // Discards: 6 per row, starting at y = -9.6 and moving inward (+2.02 per row)
-      const ds = 0.72;
+      // Discards: 7 per row, larger tiles, rows from y = -9.3 inward so the four pools fill the felt
+      const ds = 0.86;
       player.discards.forEach((tile, idx) => {
         const m = this.getMesh(tile, active);
-        const c = idx % 6;
-        const r = Math.floor(idx / 6);
+        const c = idx % 7;
+        const r = Math.floor(idx / 7);
         this.place(
           m,
           seat,
-          (c - 2.5) * TILE_WIDTH * ds * 1.04,
-          -9.6 + r * 2.02,
+          (c - 3) * TILE_WIDTH * ds * 1.04,
+          -9.3 + r * TILE_HEIGHT * ds * 1.03,
           (TILE_DEPTH * ds) / 2,
           false,
           ds,
@@ -985,8 +1004,8 @@ export class VoidDeckTable {
     const bob = Math.sin(t * 0.16) * 0.35;
     const sx = (Math.random() - 0.5) * this.shake * 0.6;
     const sy = (Math.random() - 0.5) * this.shake * 0.6;
-    this.camera.position.set(sway + sx, -40, 27 + bob + sy);
-    this.camera.lookAt(sway * 0.25, 0.5, 0);
+    this.camera.position.set(sway + sx, this.camY, this.camZ + bob + sy);
+    this.camera.lookAt(sway * 0.25, this.lookY, 0);
   }
 
   public render(game: MahjongGame, isHumanDiscardPhase: boolean) {
