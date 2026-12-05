@@ -3,6 +3,7 @@ import {
   HoverSpringState,
   Point3,
   computeArcHeight,
+  computeCameraFraming,
   computeFlightApex,
   computeFlightDuration,
   computeFlightSpin,
@@ -102,5 +103,22 @@ describe('Tile motion and hover spring helpers', () => {
     expect(s2.y).toBeCloseTo(-s0.y, 4);
     expect(s1.x).toBeCloseTo(-s0.y, 4);
     expect(s1.y).toBeCloseTo(s0.x, 4);
+  });
+
+  it('computeCameraFraming tunes FOV and elevation for 390x844 portrait, 844x390 landscape, and desktop', () => {
+    const portrait = computeCameraFraming(390, 844);
+    const landscapePhone = computeCameraFraming(844, 390);
+    const desktop = computeCameraFraming(1280, 720);
+
+    // Portrait widens FOV so all 14 tiles fit horizontally and lifts lookY above bottom controls
+    expect(portrait.fov).toBeGreaterThan(68);
+    expect(portrait.lookY).toBeGreaterThan(0);
+
+    // Short phone landscape moves closer & steeper for bigger tappable tiles
+    expect(landscapePhone.camY).toBeGreaterThan(desktop.camY);
+    expect(landscapePhone.camZ).toBeGreaterThan(desktop.camZ);
+
+    // Desktop keeps classic 40-degree framing
+    expect(desktop).toEqual({ fov: 40, camY: -38, camZ: 25, lookY: -2 });
   });
 });

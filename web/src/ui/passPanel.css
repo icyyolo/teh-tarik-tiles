@@ -326,15 +326,36 @@
 @media (max-width: 600px) {
   .ttt-pass-pill {
     font-size: 11px;
-    padding: 4px 8px;
+    min-height: 36px;
+    padding: 4px 9px;
     gap: 5px;
   }
   .ttt-pass-pill-bar {
     display: none;
   }
   .ttt-xp-toast {
-    top: 76px;
+    top: 128px;
     right: 8px;
+    font-size: 0.74rem;
+  }
+}
+
+@media (max-height: 500px) and (orientation: landscape) {
+  .ttt-pass-pill {
+    font-size: 11px;
+    padding: 4px 8px;
+    gap: 5px;
+  }
+  .ttt-pass-pill-bar {
+    display: none;
+  }
+  .ttt-pass-modal {
+    padding: 14px 18px;
+    max-height: 92vh;
+  }
+  .ttt-xp-toast {
+    top: 46px;
+    right: 10px;
     font-size: 0.74rem;
   }
 }

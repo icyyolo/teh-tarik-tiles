@@ -186,4 +186,54 @@
   .ttt-title-steps {
     font-size: 0.84rem;
   }
+  .ttt-title-play-btn,
+  .ttt-title-friends-btn {
+    min-height: 44px;
+  }
+}
+
+@media (max-height: 500px) and (orientation: landscape) {
+  #title-overlay {
+    padding: 8px;
+  }
+  .ttt-title-card {
+    width: min(640px, 94vw);
+    padding: 14px 20px;
+  }
+  .ttt-title-badge {
+    margin-bottom: 4px;
+    font-size: 0.68rem;
+  }
+  .ttt-title-heading {
+    font-size: 1.25rem;
+    margin-bottom: 4px;
+  }
+  .ttt-title-pitch {
+    font-size: 0.84rem;
+    margin-bottom: 10px;
+  }
+  .ttt-title-guide {
+    padding: 9px 12px;
+    margin-bottom: 12px;
+  }
+  .ttt-title-steps {
+    font-size: 0.8rem;
+    gap: 4px;
+  }
+  .ttt-title-actions {
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 10px;
+  }
+  .ttt-title-play-btn {
+    width: auto;
+    padding: 10px 22px;
+    font-size: 0.94rem;
+  }
+  .ttt-title-friends-btn {
+    width: auto;
+    padding: 9px 16px;
+    font-size: 0.84rem;
+  }
 }

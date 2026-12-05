@@ -30,6 +30,7 @@ import {
   FlightKind,
   Point3,
   computeArcHeight,
+  computeCameraFraming,
   computeFlightApex,
   computeFlightDuration,
   computeFlightSpin,
@@ -1434,16 +1435,11 @@ export class VoidDeckTable {
   private camZ = 30;
   private lookY = -2.5;
   private fitCamera() {
-    const a = window.innerWidth / window.innerHeight;
-    if (a >= 1.15) {
-      this.camera.fov = 40;
-      this.camY = -38; this.camZ = 25; this.lookY = -2;
-    } else {
-      // Fit the ~40-unit-wide hand row: wider fov and higher camera as the screen narrows.
-      const k = Math.min(1, (1.15 - a) / 0.7);
-      this.camera.fov = 40 + 34 * k;
-      this.camY = -36 - 8 * k; this.camZ = 30 + 6 * k; this.lookY = -4.5 + 7 * k;
-    }
+    const framing = computeCameraFraming(window.innerWidth, window.innerHeight);
+    this.camera.fov = framing.fov;
+    this.camY = framing.camY;
+    this.camZ = framing.camZ;
+    this.lookY = framing.lookY;
   }
 
   private onResize = () => {

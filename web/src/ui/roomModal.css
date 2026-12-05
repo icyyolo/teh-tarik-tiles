@@ -291,6 +291,28 @@
 @media (max-width: 600px) {
   .ttt-room-pill {
     font-size: 11px;
+    min-height: 36px;
+    padding: 4px 9px;
+  }
+  .ttt-room-primary,
+  .ttt-room-secondary,
+  .ttt-room-copy {
+    min-height: 44px;
+  }
+  .ttt-room-field input,
+  .ttt-room-code-input {
+    font-size: 16px;
+  }
+}
+
+@media (max-height: 500px) and (orientation: landscape) {
+  .ttt-room-pill {
+    font-size: 11px;
     padding: 4px 8px;
+  }
+  .ttt-room-modal {
+    padding: 14px 18px;
+    gap: 10px;
+    max-height: 92vh;
   }
 }

@@ -138,3 +138,49 @@ export function computeWallOrigin(seat: number, out: Point3): Point3 {
   out.z = 1.4;
   return out;
 }
+
+export interface CameraFraming {
+  fov: number;
+  camY: number;
+  camZ: number;
+  lookY: number;
+}
+
+/**
+ * Computes responsive 2.5D camera framing across desktop, phone portrait (e.g. 390x844),
+ * and short phone landscape (e.g. 844x390) so all 14 hand tiles remain readable and tappable.
+ */
+export function computeCameraFraming(width: number, height: number): CameraFraming {
+  const safeH = Math.max(1, height);
+  const aspect = Math.max(0.3, width / safeH);
+
+  // Short phone landscape (e.g. 844x390, aspect ~2.16, height <= 500): pull slightly closer & steeper
+  // so the standing human hand row fills more vertical pixels and stays comfortably tappable.
+  if (aspect >= 1.85 && safeH <= 520) {
+    return {
+      fov: 43,
+      camY: -36,
+      camZ: 27,
+      lookY: -3.2,
+    };
+  }
+
+  if (aspect >= 1.15) {
+    return {
+      fov: 40,
+      camY: -38,
+      camZ: 25,
+      lookY: -2,
+    };
+  }
+
+  // Portrait / narrow screens (e.g. 390x844): widen FOV and step back so all 14 hand tiles fit
+  // while lifting lookY slightly so the hand sits cleanly above the bottom coach & claim bar.
+  const k = Math.min(1, (1.15 - aspect) / 0.7);
+  return {
+    fov: 40 + 34 * k,
+    camY: -36 - 8 * k,
+    camZ: 30 + 6 * k,
+    lookY: -4.5 + 8.0 * k,
+  };
+}
