@@ -1,23 +1,31 @@
 import { VoidDeckTable } from './scene/voidDeckTable.js';
 import { HUD } from './ui/hud.js';
 import { mountTitleScreen } from './ui/titleScreen.js';
+import { mountPassPanel, PassPanelHandle } from './ui/passPanel.js';
 import { GameController } from './game/controller.js';
 import { buildCoachStateSummary } from './game/voiceBridge.js';
 import { TeachingCoach } from './game/teaching.js';
 import { Voice } from './voice/voice.js';
 import { mountCoach, setCoachTalking, showCoachSpokenLine } from './voice/coachPanel.js';
-import { mountSignIn } from './auth/auth.js';
+import { mountSignIn, onUser } from './auth/auth.js';
+import { AwardXpResult, getAhMaVoiceLine } from './progression/battlePass.js';
+import { BattlePassStore } from './progression/storage.js';
 
 const canvas = document.getElementById('three-canvas') as HTMLCanvasElement;
 const coachSlot = document.getElementById('coach-slot');
 const authTopbar = document.getElementById('auth-topbar');
 const titleOverlay = document.getElementById('title-overlay');
+const passSlot = document.getElementById('pass-slot');
+const passOverlay = document.getElementById('pass-overlay');
+const xpToast = document.getElementById('xp-toast');
 
 const isAutoplay = new URLSearchParams(window.location.search).get('autoplay') === '1';
 
 const table = new VoidDeckTable(canvas);
 const hud = new HUD();
 const teachingCoach = new TeachingCoach();
+const passStore = new BattlePassStore();
+let passPanel: PassPanelHandle | null = null;
 let pendingAhMaTag: string | undefined;
 
 const voice = new Voice({
@@ -39,11 +47,49 @@ const voice = new Voice({
   },
 });
 
+// Apply saved procedural cosmetics immediately and on every equip/sync update.
+passStore.onChange((state) => {
+  table.applyCosmetics(state.equipped);
+});
+
+function notifyXpAward(award: AwardXpResult, label: string) {
+  if (!passPanel) return;
+  if (award.newlyUnlocked.length > 0) {
+    const names = award.newlyUnlocked.map((c) => c.name).join(', ');
+    passPanel.showXpToast(`Tier ${award.newTier} Unlocked: ${names}!`, true);
+  } else {
+    passPanel.showXpToast(`+${award.xpAdded} XP · ${label}`);
+  }
+}
+
 const controller = new GameController(table, hud, {
   voice,
   teachingCoach,
   onTeachingHint: () => {
     pendingAhMaTag = "Ah Ma's Tip";
+  },
+  onHandEnded: (result) => {
+    if (isAutoplay) return;
+    const finishAward = passStore.award('finishHand');
+    if (result.reason === 'win' && result.winner === 0) {
+      const winAward = passStore.award('winHand');
+      const totalAdded = finishAward.xpAdded + winAward.xpAdded;
+      const unlocked = [...finishAward.newlyUnlocked, ...winAward.newlyUnlocked];
+      if (unlocked.length > 0) {
+        passPanel?.showXpToast(
+          `Tier ${winAward.newTier} Unlocked: ${unlocked.map((c) => c.name).join(', ')}!`,
+          true,
+        );
+      } else {
+        passPanel?.showXpToast(`+${totalAdded} XP · Winning Hand!`, true);
+      }
+      // Ah Ma celebrates with your equipped cheer voice line!
+      const cheer = getAhMaVoiceLine(passStore.getState().equipped.ahMaLine);
+      pendingAhMaTag = 'Ah Ma Celebrates';
+      void voice.speakText(cheer, { seat: 0, voice: 'Aoede', priority: true });
+    } else {
+      notifyXpAward(finishAward, 'Hand Finished');
+    }
   },
   autoStart: isAutoplay || !titleOverlay,
 });
@@ -54,12 +100,25 @@ if (coachSlot) {
     onToggleHints: (enabled) => {
       teachingCoach.enabled = enabled;
     },
+    onQuestionAsked: () => {
+      const award = passStore.award('askAhMa');
+      notifyXpAward(award, 'Asked Ah Ma');
+    },
   });
+}
+
+if (passSlot && passOverlay && xpToast) {
+  passPanel = mountPassPanel(passSlot, passOverlay, xpToast, passStore, voice);
 }
 
 if (authTopbar) {
   mountSignIn(authTopbar);
 }
+
+// Sync Battle Pass progress with Firestore (`users/{uid}`) when signed in.
+onUser((user) => {
+  void passStore.syncUser(user);
+});
 
 if (titleOverlay && !isAutoplay) {
   mountTitleScreen(titleOverlay, {
@@ -72,6 +131,7 @@ if (titleOverlay && !isAutoplay) {
 
 (window as any).__table = table;
 (window as any).__voice = voice;
+(window as any).__pass = passStore;
 
 function animate() {
   requestAnimationFrame(animate);

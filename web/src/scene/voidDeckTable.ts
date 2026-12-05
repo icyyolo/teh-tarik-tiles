@@ -13,6 +13,8 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { MahjongGame, Tile } from '../engine/index.js';
 import { TileMesh, TILE_WIDTH, TILE_HEIGHT, TILE_DEPTH } from './tileMesh.js';
+import { setTileBackStyle } from './tileTextures.js';
+import type { EquippedCosmetics, LanternStyleId, TableFeltId } from '../progression/battlePass.js';
 import {
   HDB_WINDOW_COLORS,
   HdbWindowGrid,
@@ -52,12 +54,48 @@ function seatQuat(seat: number, standing: boolean): Quaternion {
   return q;
 }
 
-function makeFeltTexture(): CanvasTexture {
+const FELT_PALETTES: Record<TableFeltId, { base: string; compassBg: string }> = {
+  emerald: { base: '#156b49', compassBg: '#11583b' },
+  'crimson-reunion': { base: '#6b1622', compassBg: '#4e0f19' },
+  'midnight-indigo': { base: '#1d3557', compassBg: '#152742' },
+};
+
+const LANTERN_PALETTES: Record<
+  LanternStyleId,
+  { fill: string; rib: string; band: string; emissive: number; light: number; tassel: number }
+> = {
+  'cny-red': {
+    fill: '#e32626',
+    rib: 'rgba(110, 10, 10, 0.45)',
+    band: 'rgba(245, 194, 66, 0.55)',
+    emissive: 0xd12c1a,
+    light: 0xff6b35,
+    tassel: 0xd92626,
+  },
+  'imperial-gold': {
+    fill: '#e6a817',
+    rib: 'rgba(130, 74, 8, 0.45)',
+    band: 'rgba(210, 32, 32, 0.7)',
+    emissive: 0xd98a12,
+    light: 0xffb84d,
+    tassel: 0xe32626,
+  },
+  'jade-lotus': {
+    fill: '#1e8a64',
+    rib: 'rgba(10, 62, 42, 0.48)',
+    band: 'rgba(255, 224, 130, 0.72)',
+    emissive: 0x1e8f64,
+    light: 0x7be0b0,
+    tassel: 0xf5c242,
+  },
+};
+
+function makeFeltTexture(style: TableFeltId = 'emerald'): CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 256;
   canvas.height = 256;
   const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = '#156b49';
+  ctx.fillStyle = FELT_PALETTES[style].base;
   ctx.fillRect(0, 0, 256, 256);
 
   // Subtle woven baize texture
@@ -86,13 +124,13 @@ function makeFeltTexture(): CanvasTexture {
   return tex;
 }
 
-function makeCompassTexture(): CanvasTexture {
+function makeCompassTexture(style: TableFeltId = 'emerald'): CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 256;
   canvas.height = 256;
   const ctx = canvas.getContext('2d')!;
 
-  ctx.fillStyle = '#11583b';
+  ctx.fillStyle = FELT_PALETTES[style].compassBg;
   ctx.fillRect(0, 0, 256, 256);
 
   ctx.strokeStyle = '#f5c242';
@@ -222,17 +260,18 @@ function makeConcreteFloorTexture(): CanvasTexture {
   return tex;
 }
 
-function makeLanternTexture(): CanvasTexture {
+function makeLanternTexture(style: LanternStyleId = 'cny-red'): CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 256;
   canvas.height = 128;
   const ctx = canvas.getContext('2d')!;
+  const pal = LANTERN_PALETTES[style];
 
-  ctx.fillStyle = '#e32626';
+  ctx.fillStyle = pal.fill;
   ctx.fillRect(0, 0, 256, 128);
 
   // Vertical bamboo ribs
-  ctx.strokeStyle = 'rgba(110, 10, 10, 0.45)';
+  ctx.strokeStyle = pal.rib;
   ctx.lineWidth = 3;
   for (let x = 0; x < 256; x += 16) {
     ctx.beginPath();
@@ -242,7 +281,7 @@ function makeLanternTexture(): CanvasTexture {
   }
 
   // Horizontal gold bands
-  ctx.strokeStyle = 'rgba(245, 194, 66, 0.55)';
+  ctx.strokeStyle = pal.band;
   ctx.lineWidth = 3;
   ctx.beginPath();
   ctx.moveTo(0, 24);
@@ -487,9 +526,15 @@ export class VoidDeckTable {
 
   private lanternPivots: Group[] = [];
   private lanternBodyMats: MeshStandardMaterial[] = [];
+  private lanternTasselMat: MeshStandardMaterial | null = null;
   private lanternLights: PointLight[] = [];
   private lanternSwingAmp = 0;
   private lightSurge = 0;
+
+  private feltMat: MeshStandardMaterial | null = null;
+  private compassMat: MeshStandardMaterial | null = null;
+  private currentFeltStyle: TableFeltId = 'emerald';
+  private currentLanternStyle: LanternStyleId = 'cny-red';
 
   private hdbBanks: HdbWindowBank[] = [];
   private skylineStripMats: MeshStandardMaterial[] = [];
@@ -723,6 +768,7 @@ export class VoidDeckTable {
       roughness: 0.88,
       metalness: 0.04,
     });
+    this.feltMat = feltMat;
     const feltSlab = new Mesh(new BoxGeometry(TABLE_HALF * 2, TABLE_HALF * 2, 0.6), feltMat);
     feltSlab.position.z = -0.3;
     this.scene.add(feltSlab);
@@ -736,10 +782,9 @@ export class VoidDeckTable {
     this.scene.add(basePlate);
 
     // Central gold wind-compass square (5x5)
-    const compass = new Mesh(
-      new PlaneGeometry(5, 5),
-      new MeshStandardMaterial({ map: makeCompassTexture(), roughness: 0.82, metalness: 0.12 }),
-    );
+    const compassMat = new MeshStandardMaterial({ map: makeCompassTexture(), roughness: 0.82, metalness: 0.12 });
+    this.compassMat = compassMat;
+    const compass = new Mesh(new PlaneGeometry(5, 5), compassMat);
     compass.position.set(0, 0, 0.015);
     this.scene.add(compass);
 
@@ -880,6 +925,7 @@ export class VoidDeckTable {
     const lanternTex = makeLanternTexture();
     const goldMat = new MeshStandardMaterial({ color: 0xf5c242, metalness: 0.7, roughness: 0.25 });
     const tasselMat = new MeshStandardMaterial({ color: 0xd92626, roughness: 0.65 });
+    this.lanternTasselMat = tasselMat;
     const cordMat = new MeshStandardMaterial({ color: 0x3b2618, roughness: 0.8 });
 
     const bodyGeo = new SphereGeometry(1.45, 16, 12);
@@ -1655,6 +1701,46 @@ export class VoidDeckTable {
   public setSeatTalking(seat: 1 | 2 | 3, on: boolean) {
     if (on) this.talkingSeats.add(seat);
     else this.talkingSeats.delete(seat);
+  }
+
+  /** Apply unlocked procedural cosmetics (tile backs, table felt, lantern styles) live. */
+  public applyCosmetics(equipped: EquippedCosmetics) {
+    setTileBackStyle(equipped.tileBack);
+
+    if (equipped.tableFelt !== this.currentFeltStyle) {
+      this.currentFeltStyle = equipped.tableFelt;
+      if (this.feltMat) {
+        const old = this.feltMat.map;
+        this.feltMat.map = makeFeltTexture(equipped.tableFelt);
+        this.feltMat.needsUpdate = true;
+        old?.dispose();
+      }
+      if (this.compassMat) {
+        const old = this.compassMat.map;
+        this.compassMat.map = makeCompassTexture(equipped.tableFelt);
+        this.compassMat.needsUpdate = true;
+        old?.dispose();
+      }
+    }
+
+    if (equipped.lanternStyle !== this.currentLanternStyle) {
+      this.currentLanternStyle = equipped.lanternStyle;
+      const pal = LANTERN_PALETTES[equipped.lanternStyle];
+      const nextTex = makeLanternTexture(equipped.lanternStyle);
+      const oldTex = this.lanternBodyMats[0]?.map ?? null;
+      for (const mat of this.lanternBodyMats) {
+        mat.map = nextTex;
+        mat.emissive.setHex(pal.emissive);
+        mat.needsUpdate = true;
+      }
+      oldTex?.dispose();
+      if (this.lanternTasselMat) {
+        this.lanternTasselMat.color.setHex(pal.tassel);
+      }
+      for (const light of this.lanternLights) {
+        light.color.setHex(pal.light);
+      }
+    }
   }
 
   public triggerComboFlash() {

@@ -1,5 +1,6 @@
 import { CanvasTexture, SRGBColorSpace } from 'three';
 import { Tile, tileKey } from '../engine/index.js';
+import type { TileBackId } from '../progression/battlePass.js';
 
 const textureCache = new Map<string, CanvasTexture>();
 
@@ -168,14 +169,61 @@ const backCanvas = document.createElement('canvas');
 backCanvas.width = 64;
 backCanvas.height = 84;
 const bctx = backCanvas.getContext('2d')!;
-bctx.fillStyle = '#137a52';
-bctx.fillRect(0, 0, 64, 84);
-bctx.strokeStyle = '#1e9c6b';
-bctx.lineWidth = 2;
-bctx.strokeRect(5, 5, 54, 74);
-bctx.strokeStyle = '#0d593a';
-bctx.lineWidth = 1.5;
-bctx.strokeRect(10, 10, 44, 64);
+
+function paintTileBack(style: TileBackId) {
+  if (style === 'peranakan-teal') {
+    bctx.fillStyle = '#146975';
+    bctx.fillRect(0, 0, 64, 84);
+    bctx.strokeStyle = '#f5c242';
+    bctx.lineWidth = 2;
+    bctx.strokeRect(5, 5, 54, 74);
+    bctx.strokeStyle = 'rgba(245, 194, 66, 0.55)';
+    bctx.lineWidth = 1.5;
+    bctx.beginPath();
+    bctx.moveTo(32, 16);
+    bctx.lineTo(48, 42);
+    bctx.lineTo(32, 68);
+    bctx.lineTo(16, 42);
+    bctx.closePath();
+    bctx.stroke();
+    bctx.fillStyle = '#ffd866';
+    bctx.beginPath();
+    bctx.arc(32, 42, 4.5, 0, Math.PI * 2);
+    bctx.fill();
+    return;
+  }
+
+  if (style === 'imperial-ruby') {
+    bctx.fillStyle = '#9e1b2b';
+    bctx.fillRect(0, 0, 64, 84);
+    bctx.strokeStyle = '#ffd166';
+    bctx.lineWidth = 2.5;
+    bctx.strokeRect(5, 5, 54, 74);
+    bctx.strokeStyle = '#d48b28';
+    bctx.lineWidth = 1.5;
+    bctx.strokeRect(11, 11, 42, 62);
+    bctx.fillStyle = 'rgba(255, 216, 102, 0.25)';
+    bctx.fillRect(18, 22, 28, 40);
+    return;
+  }
+
+  // Default: Classic Jade
+  bctx.fillStyle = '#137a52';
+  bctx.fillRect(0, 0, 64, 84);
+  bctx.strokeStyle = '#1e9c6b';
+  bctx.lineWidth = 2;
+  bctx.strokeRect(5, 5, 54, 74);
+  bctx.strokeStyle = '#0d593a';
+  bctx.lineWidth = 1.5;
+  bctx.strokeRect(10, 10, 44, 64);
+}
+
+paintTileBack('jade');
 
 export const tileBackTexture = new CanvasTexture(backCanvas);
 tileBackTexture.colorSpace = SRGBColorSpace;
+
+export function setTileBackStyle(style: TileBackId): void {
+  paintTileBack(style);
+  tileBackTexture.needsUpdate = true;
+}

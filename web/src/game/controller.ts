@@ -1,4 +1,4 @@
-import { MahjongGame, Claim, botChooseDiscard, botChooseClaim, botSelfAction, tileName } from '../engine/index.js';
+import { MahjongGame, Claim, HandResult, botChooseDiscard, botChooseClaim, botSelfAction, tileName } from '../engine/index.js';
 import { VoidDeckTable } from '../scene/voidDeckTable.js';
 import { HUD } from '../ui/hud.js';
 import { playChime, playClack, playDraw, playGong } from '../audio/sfx.js';
@@ -13,6 +13,7 @@ export interface GameControllerOptions {
   teachingCoach?: TeachingCoach;
   banterScheduler?: BotBanterScheduler;
   onTeachingHint?: (hint: TeachingHint) => void;
+  onHandEnded?: (result: HandResult) => void;
 }
 
 export class GameController {
@@ -23,10 +24,12 @@ export class GameController {
   private teachingCoach: TeachingCoach | null;
   private banterScheduler: BotBanterScheduler;
   private onTeachingHint: ((hint: TeachingHint) => void) | null;
+  private onHandEnded: ((result: HandResult) => void) | null;
   private autoplay: boolean = false;
   private delayMs: number = 700;
   private handNumber = 0;
   private started = false;
+  private handEndReported = false;
 
   private actionTimeout: ReturnType<typeof setTimeout> | null = null;
   private seenEvents = 0;
@@ -38,6 +41,7 @@ export class GameController {
     this.teachingCoach = options.teachingCoach ?? null;
     this.banterScheduler = options.banterScheduler ?? new BotBanterScheduler();
     this.onTeachingHint = options.onTeachingHint ?? null;
+    this.onHandEnded = options.onHandEnded ?? null;
 
     const params = new URLSearchParams(window.location.search);
     if (params.get('autoplay') === '1') {
@@ -72,6 +76,7 @@ export class GameController {
       this.hud.clearBotSpeech();
       this.teachingCoach?.resetHand();
       this.banterScheduler.resetHand();
+      this.handEndReported = false;
       this.handNumber += 1;
       this.game = new MahjongGame({ seed: Date.now() });
       (window as any).__game = this.game;
@@ -149,6 +154,10 @@ export class GameController {
     if (this.game.phase === 'ended') {
       this.hud.hideClaimOptions();
       this.hud.showResult(this.game);
+      if (!this.handEndReported && this.game.result) {
+        this.handEndReported = true;
+        this.onHandEnded?.(this.game.result);
+      }
       return;
     }
 
