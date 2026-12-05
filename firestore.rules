@@ -1,0 +1,18 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Battle pass progress: each player reads and writes only their own doc.
+    match /users/{uid} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+    // Friend rooms: guests play without sign-in, so rooms are open but limited to 4-letter codes.
+    match /rooms/{code} {
+      allow read: if true;
+      allow create, update: if code.size() == 4;
+      allow delete: if false;
+    }
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
