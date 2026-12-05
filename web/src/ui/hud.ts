@@ -102,18 +102,26 @@ export class HUD {
       list.innerHTML = '';
       total.textContent = '';
     } else if (game.result?.reason === 'win') {
-      const winner = game.result.winner!;
-      title.textContent = `${names[winner]} Wins!`;
-      
+      const r = game.result;
+      const winner = r.winner!;
+      const how = r.selfDrawn ? 'self-drawn' : `on ${names[r.from!]}'s discard`;
+      const tile = r.winningTile ? tileName(r.winningTile) : '';
+      title.innerHTML = `${winner === 0 ? 'You win!' : `${names[winner]} wins!`}<div class="result-sub">${tile} ${how}</div>`;
+
       list.innerHTML = '';
-      game.result.items.forEach(item => {
+      if (r.items.length === 0) {
+        const li = document.createElement('li');
+        li.innerHTML = '<span>No tai this time (chicken hand)</span><span>0 Tai</span>';
+        list.appendChild(li);
+      }
+      r.items.forEach(item => {
         const li = document.createElement('li');
         li.innerHTML = `<span>${item.name}</span><span>${item.tai} Tai</span>`;
         list.appendChild(li);
       });
 
-      const cappedTai = Math.min(game.result.tai, 5);
-      total.textContent = `Total: ${cappedTai} Tai ${game.result.tai > 5 ? '(Capped)' : ''}`;
+      const raw = r.items.reduce((a, b) => a + b.tai, 0);
+      total.textContent = `Total: ${r.tai} Tai${raw > r.tai ? ' (capped at 5)' : ''}`;
     }
   }
 

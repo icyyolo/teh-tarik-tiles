@@ -181,3 +181,10 @@ body, html {
   background: #fff;
   box-shadow: 0 0 25px #fff;
 }
+
+.result-sub {
+  font-size: 0.9rem;
+  color: #9ff;
+  margin-top: 6px;
+  text-shadow: 0 0 8px #0ff;
+}

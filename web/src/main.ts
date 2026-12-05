@@ -7,6 +7,7 @@ const canvas = document.getElementById('three-canvas') as HTMLCanvasElement;
 const table = new NeonTable(canvas);
 const hud = new HUD();
 const controller = new GameController(table, hud);
+(window as any).__table = table;
 
 function animate() {
   requestAnimationFrame(animate);

@@ -209,8 +209,17 @@ export class NeonTable {
     this.mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
   };
 
-  private onClick = () => {
-    if (this.hoveredTileId !== null && this.onClickDiscard) this.onClickDiscard(this.hoveredTileId);
+  private onClick = (e: MouseEvent) => {
+    if (!this.onClickDiscard) return;
+    // Fresh raycast at the click point so clicks work even between frames.
+    this.mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+    this.mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+    this.camera.updateMatrixWorld();
+    this.raycaster.setFromCamera(this.mouse, this.camera);
+    const hand = [...this.humanHandIds].map((id) => this.tileMeshes.get(id)).filter((m): m is TileMesh => !!m);
+    const hit = this.raycaster.intersectObjects(hand.map((m) => m.mesh), false)[0];
+    const id = hit ? (hit.object.parent as TileMesh).tile.id : this.hoveredTileId;
+    if (id !== null) this.onClickDiscard(id);
   };
 
   private getMesh(tile: Tile, active: Set<number>): TileMesh {
