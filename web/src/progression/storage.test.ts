@@ -31,19 +31,21 @@ describe('BattlePassStore localStorage persistence', () => {
     vi.unstubAllGlobals();
   });
 
-  it('persists XP awards and equipped cosmetics for guest players', () => {
+  it('persists XP awards, explicit tier claims, and equipped cosmetics for guest players', () => {
     const store = new BattlePassStore();
     store.award('askAhMa'); // 25
-    store.award('finishHand'); // 60 -> Tier 2 unlocks peranakan-teal
+    store.award('finishHand'); // 60 -> Tier 2 (40 XP) ready to claim
 
+    expect(store.claimTier(2)?.map((c) => c.id)).toContain('peranakan-teal');
     expect(store.equip('tileBack', 'peranakan-teal')).toBe(true);
     expect(storage.getItem(PASS_STORAGE_KEY)).toBeTruthy();
 
-    // Reloading from storage preserves progress and equipped style
+    // Reloading from storage preserves progress, claimed tiers, and equipped style
     const reloaded = new BattlePassStore();
     expect(reloaded.getState().xp).toBe(60);
     expect(reloaded.getState().questionsAsked).toBe(1);
     expect(reloaded.getState().handsPlayed).toBe(1);
+    expect(reloaded.getState().claimedTiers).toContain(2);
     expect(reloaded.getState().equipped.tileBack).toBe('peranakan-teal');
   });
 });

@@ -63,9 +63,11 @@ passStore.onChange((state) => {
 
 function notifyXpAward(award: AwardXpResult, label: string) {
   if (!passPanel) return;
-  if (award.newlyUnlocked.length > 0) {
-    const names = award.newlyUnlocked.map((c) => c.name).join(', ');
-    passPanel.showXpToast(`Tier ${award.newTier} Unlocked: ${names}!`, true);
+  if (award.newlyCompletedMissions.length > 0) {
+    const m = award.newlyCompletedMissions[0];
+    passPanel.showXpToast(`Mission Ready: ${m.title} (+${m.xpReward} XP to claim!)`, true);
+  } else if (award.newlyUnlocked.length > 0) {
+    passPanel.showXpToast(`Tier ${award.newTier} Ready to Claim in Pass!`, true);
   } else {
     passPanel.showXpToast(`+${award.xpAdded} XP · ${label}`);
   }
@@ -78,18 +80,22 @@ const controller = new GameController(table, hud, {
   onTeachingHint: () => {
     pendingAhMaTag = "Ah Ma's Tip";
   },
+  onPlayerMeld: (meldType) => {
+    const award = passStore.award('callMeld');
+    notifyXpAward(award, `Called ${meldType.toUpperCase()}`);
+  },
   onHandEnded: (result, viewerSeat) => {
     if (isAutoplay) return;
     const finishAward = passStore.award('finishHand');
     if (result.reason === 'win' && result.winner === viewerSeat) {
       const winAward = passStore.award('winHand');
       const totalAdded = finishAward.xpAdded + winAward.xpAdded;
+      const completed = [...finishAward.newlyCompletedMissions, ...winAward.newlyCompletedMissions];
       const unlocked = [...finishAward.newlyUnlocked, ...winAward.newlyUnlocked];
-      if (unlocked.length > 0) {
-        passPanel?.showXpToast(
-          `Tier ${winAward.newTier} Unlocked: ${unlocked.map((c) => c.name).join(', ')}!`,
-          true,
-        );
+      if (completed.length > 0) {
+        passPanel?.showXpToast(`Mission Ready: ${completed[0].title} (+${completed[0].xpReward} XP)!`, true);
+      } else if (unlocked.length > 0) {
+        passPanel?.showXpToast(`Tier ${winAward.newTier} Ready to Claim in Pass!`, true);
       } else {
         passPanel?.showXpToast(`+${totalAdded} XP · Winning Hand!`, true);
       }

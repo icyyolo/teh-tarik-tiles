@@ -1,4 +1,5 @@
 .ttt-pass-pill {
+  position: relative;
   pointer-events: auto;
   display: inline-flex;
   align-items: center;
@@ -25,9 +26,19 @@
   transform: translateY(-1px);
 }
 
+@keyframes pass-pill-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(255, 216, 102, 0.65), 0 4px 16px rgba(0, 0, 0, 0.34); }
+  50% { box-shadow: 0 0 0 5px rgba(255, 216, 102, 0), 0 4px 18px rgba(245, 194, 66, 0.45); }
+}
+
+.ttt-pass-pill.has-pending {
+  border-color: #ffd866;
+  animation: pass-pill-pulse 2s ease-in-out infinite;
+}
+
 .ttt-pass-pill-tier {
   color: #ffd866;
-  font-weight: 800;
+  font-weight: 900;
 }
 
 .ttt-pass-pill-xp {
@@ -51,6 +62,22 @@
   border-radius: 999px;
 }
 
+.ttt-pass-pill-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #e32626;
+  border: 1.5px solid #ffd866;
+  color: #fff8ea;
+  font-size: 0.7rem;
+  font-weight: 900;
+  line-height: 1;
+}
+
 #pass-overlay {
   position: absolute;
   inset: 0;
@@ -59,21 +86,23 @@
   align-items: center;
   justify-content: center;
   padding: 16px;
-  background: rgba(12, 10, 18, 0.72);
-  backdrop-filter: blur(5px);
-  -webkit-backdrop-filter: blur(5px);
+  background: rgba(12, 10, 18, 0.76);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
   pointer-events: auto;
 }
 
 .ttt-pass-modal {
-  width: min(640px, 94vw);
-  max-height: 88vh;
+  width: min(860px, 95vw);
+  max-height: 90vh;
   overflow-y: auto;
-  padding: 22px 24px;
-  border-radius: 16px;
-  background: linear-gradient(180deg, rgba(72, 14, 22, 0.97) 0%, rgba(28, 16, 20, 0.98) 100%);
+  padding: 20px 24px 22px;
+  border-radius: 18px;
+  background: linear-gradient(180deg, rgba(64, 14, 22, 0.98) 0%, rgba(22, 16, 22, 0.99) 100%);
   border: 2px solid #f5c242;
-  box-shadow: 0 22px 55px rgba(0, 0, 0, 0.68);
+  outline: 1px solid rgba(245, 194, 66, 0.45);
+  outline-offset: -7px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.74);
   color: #fff8ea;
 }
 
@@ -85,15 +114,28 @@
   margin-bottom: 14px;
 }
 
+.ttt-pass-season-tag {
+  display: inline-block;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: rgba(245, 194, 66, 0.16);
+  border: 1px solid rgba(245, 194, 66, 0.55);
+  color: #ffd866;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  margin-bottom: 5px;
+}
+
 .ttt-pass-header h2 {
   margin: 0;
-  font-size: 1.35rem;
+  font-size: 1.38rem;
   color: #ffd866;
 }
 
 .ttt-pass-sub {
   margin-top: 3px;
-  font-size: 0.84rem;
+  font-size: 0.82rem;
   color: #ffe3b8;
 }
 
@@ -102,31 +144,71 @@
   background: rgba(255, 255, 255, 0.08);
   color: #fff8ea;
   border-radius: 999px;
-  width: 32px;
-  height: 32px;
+  width: 34px;
+  height: 34px;
   cursor: pointer;
-  font-size: 0.95rem;
+  font-size: 1rem;
   font-weight: 700;
+  flex-shrink: 0;
 }
 
 .ttt-pass-close:hover {
   background: rgba(227, 38, 38, 0.65);
 }
 
-.ttt-pass-progress {
-  padding: 12px 14px;
-  border-radius: 12px;
-  background: rgba(15, 36, 30, 0.82);
-  border: 1px solid rgba(245, 194, 66, 0.4);
-  margin-bottom: 12px;
+/* TFT / Battlegrounds Hero Level & XP Bar */
+.ttt-pass-hero {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: rgba(15, 36, 30, 0.88);
+  border: 1.5px solid rgba(245, 194, 66, 0.45);
+  margin-bottom: 14px;
+}
+
+.ttt-pass-crest {
+  width: 54px;
+  height: 54px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, #b8222e 0%, #6d1018 100%);
+  border: 2px solid #ffd866;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.ttt-pass-crest span {
+  font-size: 0.64rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: #ffe3b8;
+  line-height: 1;
+}
+
+.ttt-pass-crest strong {
+  font-size: 1.45rem;
+  font-weight: 900;
+  color: #ffd866;
+  line-height: 1.1;
+}
+
+.ttt-pass-hero-progress {
+  flex: 1;
+  min-width: 0;
 }
 
 .ttt-pass-progress-top {
   display: flex;
   justify-content: space-between;
-  gap: 10px;
-  font-size: 0.86rem;
-  margin-bottom: 7px;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 0.84rem;
+  margin-bottom: 6px;
   color: #ffe8c8;
 }
 
@@ -135,26 +217,26 @@
 }
 
 .ttt-pass-bar {
-  height: 9px;
+  height: 10px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.14);
   overflow: hidden;
-  margin-bottom: 8px;
+  margin-bottom: 7px;
 }
 
 .ttt-pass-bar i {
   display: block;
   height: 100%;
-  background: linear-gradient(90deg, #e3a826, #ffe07d);
+  background: linear-gradient(90deg, #e3a826, #ffe388);
   border-radius: 999px;
-  transition: width 0.25s ease;
+  transition: width 0.3s ease;
 }
 
 .ttt-pass-stats {
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
-  font-size: 0.78rem;
+  font-size: 0.76rem;
   color: rgba(255, 248, 234, 0.84);
 }
 
@@ -162,41 +244,357 @@
   color: #ffd866;
 }
 
-.ttt-pass-track {
-  display: grid;
-  grid-template-columns: repeat(6, 1fr);
-  gap: 6px;
-  margin-bottom: 16px;
+.ttt-claim-all-btn {
+  padding: 10px 16px;
+  border-radius: 999px;
+  border: 2px solid #fff8ea;
+  background: linear-gradient(180deg, #ffd76a 0%, #f5c242 100%);
+  color: #211010;
+  font-size: 0.86rem;
+  font-weight: 900;
+  font-family: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 4px 16px rgba(245, 194, 66, 0.45);
+  transition: transform 0.1s ease, filter 0.15s ease;
 }
 
-.ttt-pass-tier-node {
+.ttt-claim-all-btn:hover {
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+}
+
+/* Tabs */
+.ttt-pass-tabs {
   display: flex;
-  flex-direction: column;
+  gap: 8px;
+  border-bottom: 1px solid rgba(245, 194, 66, 0.28);
+  margin-bottom: 14px;
+  padding-bottom: 8px;
+}
+
+.ttt-pass-tab {
+  display: inline-flex;
   align-items: center;
-  padding: 6px 4px;
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(245, 194, 66, 0.22);
-  font-size: 0.74rem;
-  opacity: 0.65;
+  gap: 6px;
+  padding: 7px 15px;
+  border-radius: 999px;
+  border: 1px solid rgba(245, 194, 66, 0.32);
+  background: rgba(255, 255, 255, 0.05);
+  color: #ffe8c8;
+  font-size: 0.84rem;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 
-.ttt-pass-tier-node.is-reached {
-  background: rgba(245, 194, 66, 0.2);
-  border-color: #f5c242;
-  opacity: 1;
-}
-
-.ttt-tier-num {
-  font-weight: 800;
+.ttt-pass-tab.is-active {
+  background: rgba(245, 194, 66, 0.22);
+  border-color: #ffd866;
   color: #ffd866;
 }
 
-.ttt-tier-xp {
+.ttt-tab-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #e32626;
+  color: #fff8ea;
   font-size: 0.68rem;
+  font-weight: 900;
+}
+
+/* Horizontal Scrolling Milestone Track (TFT / Battlegrounds Style) */
+.ttt-track-scroll {
+  display: flex;
+  gap: 11px;
+  overflow-x: auto;
+  padding: 4px 2px 12px;
+  scroll-snap-type: x proximity;
+}
+
+.ttt-track-scroll::-webkit-scrollbar {
+  height: 8px;
+}
+
+.ttt-track-scroll::-webkit-scrollbar-thumb {
+  background: rgba(245, 194, 66, 0.4);
+  border-radius: 999px;
+}
+
+.ttt-tier-card {
+  flex: 0 0 164px;
+  scroll-snap-align: start;
+  display: flex;
+  flex-direction: column;
+  padding: 10px 11px 11px;
+  border-radius: 13px;
+  background: rgba(15, 34, 29, 0.88);
+  border: 1.5px solid rgba(245, 194, 66, 0.3);
+  border-top-width: 4px;
+  transition: transform 0.15s ease, box-shadow 0.2s ease;
+}
+
+.ttt-tier-card.rarity-common { border-top-color: #34b37e; }
+.ttt-tier-card.rarity-rare { border-top-color: #38bdf8; }
+.ttt-tier-card.rarity-epic { border-top-color: #e879f9; }
+.ttt-tier-card.rarity-legendary {
+  border-top-color: #ffd866;
+  background: linear-gradient(180deg, rgba(78, 38, 16, 0.92) 0%, rgba(28, 18, 22, 0.95) 100%);
+}
+
+.ttt-tier-card.is-locked {
+  opacity: 0.72;
+}
+
+.ttt-tier-card.is-claimable {
+  border-color: #ffd866;
+  box-shadow: 0 0 22px rgba(245, 194, 66, 0.42);
+  transform: translateY(-2px);
+}
+
+.ttt-tier-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.ttt-tier-lv {
+  font-size: 0.78rem;
+  font-weight: 900;
+  color: #ffd866;
+}
+
+.ttt-rarity-tag {
+  font-size: 0.64rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
   color: #ffe8c8;
 }
 
+.ttt-tier-visual {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin: 4px 0 10px;
+}
+
+.ttt-tier-medallion {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  border: 2px solid rgba(255, 248, 234, 0.75);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.42);
+}
+
+.ttt-tier-reward-name {
+  font-size: 0.84rem;
+  font-weight: 800;
+  color: #fff8ea;
+  text-align: center;
+  line-height: 1.25;
+  min-height: 32px;
+}
+
+.ttt-tier-subtitle {
+  font-size: 0.7rem;
+  color: rgba(255, 232, 184, 0.78);
+  text-align: center;
+  margin-top: 2px;
+}
+
+.ttt-tier-xp-req {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #f5c242;
+  text-align: center;
+  margin: 6px 0 8px;
+}
+
+.ttt-tier-footer {
+  margin-top: auto;
+  display: flex;
+  justify-content: center;
+  gap: 5px;
+}
+
+.ttt-tier-claim-btn {
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: 999px;
+  border: 1.5px solid #fff8ea;
+  background: linear-gradient(180deg, #ffd76a 0%, #f5c242 100%);
+  color: #211010;
+  font-size: 0.8rem;
+  font-weight: 900;
+  font-family: inherit;
+  letter-spacing: 0.05em;
+  cursor: pointer;
+}
+
+.ttt-tier-equip-btn {
+  flex: 1;
+  padding: 6px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(245, 194, 66, 0.72);
+  background: rgba(179, 32, 42, 0.88);
+  color: #fff8ea;
+  font-size: 0.76rem;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.ttt-tier-equip-btn.is-active {
+  background: rgba(21, 107, 73, 0.85);
+  border-color: #7ee2b8;
+  color: #d7ffec;
+  cursor: default;
+}
+
+.ttt-tier-locked-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: rgba(255, 240, 214, 0.65);
+  padding: 5px 0;
+}
+
+.ttt-track-hint {
+  margin-top: 6px;
+  font-size: 0.75rem;
+  color: rgba(255, 232, 184, 0.75);
+  text-align: center;
+}
+
+/* Missions Tab (Hearthstone Journal / TFT Missions) */
+.ttt-missions-list {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.ttt-mission-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 11px 14px;
+  border-radius: 12px;
+  background: rgba(15, 36, 30, 0.84);
+  border: 1.5px solid rgba(245, 194, 66, 0.3);
+}
+
+.ttt-mission-card.is-claimable {
+  border-color: #ffd866;
+  background: rgba(46, 56, 26, 0.88);
+  box-shadow: 0 0 18px rgba(245, 194, 66, 0.3);
+}
+
+.ttt-mission-card.is-claimed {
+  opacity: 0.68;
+}
+
+.ttt-mission-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.ttt-mission-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 3px;
+}
+
+.ttt-mission-cat {
+  font-size: 0.66rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(245, 194, 66, 0.18);
+  color: #ffd866;
+}
+
+.ttt-mission-desc {
+  font-size: 0.8rem;
+  color: #ffe8c8;
+  margin-bottom: 7px;
+}
+
+.ttt-mission-bar-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ttt-mission-bar {
+  flex: 1;
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+}
+
+.ttt-mission-bar i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #34b37e, #ffd866);
+  border-radius: 999px;
+}
+
+.ttt-mission-count {
+  font-size: 0.74rem;
+  font-weight: 800;
+  color: #ffd866;
+  white-space: nowrap;
+}
+
+.ttt-mission-action {
+  flex-shrink: 0;
+}
+
+.ttt-mission-claim-btn {
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 1.5px solid #fff8ea;
+  background: linear-gradient(180deg, #ffd76a 0%, #f5c242 100%);
+  color: #211010;
+  font-size: 0.8rem;
+  font-weight: 900;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.ttt-mission-xp-pill {
+  display: inline-block;
+  padding: 6px 11px;
+  border-radius: 999px;
+  background: rgba(245, 194, 66, 0.14);
+  border: 1px solid rgba(245, 194, 66, 0.45);
+  color: #ffd866;
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+
+.ttt-mission-done {
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: #7ee2b8;
+}
+
+/* Wardrobe Tab */
 .ttt-pass-wardrobe {
   display: flex;
   flex-direction: column;
@@ -205,7 +603,7 @@
 
 .ttt-pass-section h3 {
   margin: 0 0 7px;
-  font-size: 0.86rem;
+  font-size: 0.84rem;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: #f5c242;
@@ -213,7 +611,7 @@
 
 .ttt-pass-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
   gap: 8px;
 }
 
@@ -223,17 +621,17 @@
   gap: 9px;
   padding: 8px 10px;
   border-radius: 10px;
-  background: rgba(15, 36, 30, 0.72);
+  background: rgba(15, 36, 30, 0.76);
   border: 1px solid rgba(245, 194, 66, 0.28);
 }
 
 .ttt-cosmetic-card.is-equipped {
   border-color: #ffd866;
-  background: rgba(34, 72, 56, 0.85);
+  background: rgba(34, 72, 56, 0.88);
 }
 
 .ttt-cosmetic-card.is-locked {
-  opacity: 0.65;
+  opacity: 0.68;
 }
 
 .ttt-cosmetic-swatch {
@@ -333,6 +731,21 @@
   .ttt-pass-pill-bar {
     display: none;
   }
+  .ttt-pass-modal {
+    padding: 15px 14px;
+  }
+  .ttt-pass-hero {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .ttt-claim-all-btn {
+    width: 100%;
+  }
+  .ttt-mission-card {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
   .ttt-xp-toast {
     top: 128px;
     right: 8px;
@@ -350,7 +763,7 @@
     display: none;
   }
   .ttt-pass-modal {
-    padding: 14px 18px;
+    padding: 12px 16px;
     max-height: 92vh;
   }
   .ttt-xp-toast {

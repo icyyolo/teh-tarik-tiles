@@ -30,6 +30,7 @@ export interface GameControllerOptions {
   roomClient?: RoomClient;
   onTeachingHint?: (hint: TeachingHint) => void;
   onHandEnded?: (result: HandResult, viewerSeat: number) => void;
+  onPlayerMeld?: (meldType: 'chow' | 'pung' | 'kong') => void;
 }
 
 export class GameController {
@@ -44,6 +45,7 @@ export class GameController {
   private roomClient: RoomClient | null;
   private onTeachingHint: ((hint: TeachingHint) => void) | null;
   private onHandEnded: ((result: HandResult, viewerSeat: number) => void) | null;
+  private onPlayerMeld: ((meldType: 'chow' | 'pung' | 'kong') => void) | null;
 
   private autoplay = false;
   private delayMs = 700;
@@ -68,6 +70,7 @@ export class GameController {
     this.roomClient = options.roomClient ?? null;
     this.onTeachingHint = options.onTeachingHint ?? null;
     this.onHandEnded = options.onHandEnded ?? null;
+    this.onPlayerMeld = options.onPlayerMeld ?? null;
 
     const params = new URLSearchParams(window.location.search);
     if (params.get('autoplay') === '1') {
@@ -392,14 +395,17 @@ export class GameController {
         playChime();
         this.table.triggerComboFlash();
         this.hud.triggerComboFlash('PUNG!');
+        if (e.seat === this.viewerSeat && !this.autoplay) this.onPlayerMeld?.('pung');
       } else if (e.type === 'kong') {
         playChime();
         this.table.triggerComboFlash();
         this.hud.triggerComboFlash('KONG!');
+        if (e.seat === this.viewerSeat && !this.autoplay) this.onPlayerMeld?.('kong');
       } else if (e.type === 'chow') {
         playChime();
         this.table.triggerComboFlash();
         this.hud.triggerComboFlash('CHOW!');
+        if (e.seat === this.viewerSeat && !this.autoplay) this.onPlayerMeld?.('chow');
       } else if (e.type === 'win') {
         playGong();
         this.table.triggerComboFlash();

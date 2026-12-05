@@ -2,9 +2,13 @@ import type { AuthUser } from '../auth/auth.js';
 import {
   AwardXpResult,
   CosmeticCategory,
+  CosmeticItem,
   PassState,
   XpReason,
   awardXp,
+  claimAllPending,
+  claimMission,
+  claimTier,
   createDefaultPassState,
   equipCosmetic,
   mergePassStates,
@@ -114,6 +118,41 @@ export class BattlePassStore {
     this.emit();
     void this.saveToCloud();
     return result;
+  }
+
+  claimTier(tier: number): CosmeticItem[] | null {
+    const res = claimTier(this.state, tier);
+    if (!res) return null;
+    this.state = res.nextState;
+    writeLocalState(this.state);
+    this.emit();
+    void this.saveToCloud();
+    return res.items;
+  }
+
+  claimMission(missionId: string): AwardXpResult | null {
+    const res = claimMission(this.state, missionId);
+    if (!res) return null;
+    this.state = res.nextState;
+    writeLocalState(this.state);
+    this.emit();
+    void this.saveToCloud();
+    return res;
+  }
+
+  claimAll(): { missionsClaimed: number; tiersClaimed: number; xpAdded: number } {
+    const res = claimAllPending(this.state);
+    if (res.missionsClaimed > 0 || res.tiersClaimed > 0) {
+      this.state = res.nextState;
+      writeLocalState(this.state);
+      this.emit();
+      void this.saveToCloud();
+    }
+    return {
+      missionsClaimed: res.missionsClaimed,
+      tiersClaimed: res.tiersClaimed,
+      xpAdded: res.xpAdded,
+    };
   }
 
   equip(category: CosmeticCategory, itemId: string): boolean {
