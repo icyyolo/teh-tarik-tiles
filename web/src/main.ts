@@ -3,6 +3,7 @@ import { HUD } from './ui/hud.js';
 import { mountTitleScreen } from './ui/titleScreen.js';
 import { GameController } from './game/controller.js';
 import { buildCoachStateSummary } from './game/voiceBridge.js';
+import { TeachingCoach } from './game/teaching.js';
 import { Voice } from './voice/voice.js';
 import { mountCoach, setCoachTalking, showCoachSpokenLine } from './voice/coachPanel.js';
 import { mountSignIn } from './auth/auth.js';
@@ -16,13 +17,16 @@ const isAutoplay = new URLSearchParams(window.location.search).get('autoplay') =
 
 const table = new VoidDeckTable(canvas);
 const hud = new HUD();
+const teachingCoach = new TeachingCoach();
+let pendingAhMaTag: string | undefined;
 
 const voice = new Voice({
   onSpeak: (seat, text, durationMs) => {
     if (seat === 1 || seat === 2 || seat === 3) {
       hud.showBotSpeech(seat, text, durationMs);
     } else if (seat === 0 && coachSlot) {
-      showCoachSpokenLine(coachSlot, text);
+      showCoachSpokenLine(coachSlot, text, pendingAhMaTag);
+      pendingAhMaTag = undefined;
     }
   },
   onTalking: (seat, on) => {
@@ -36,11 +40,20 @@ const voice = new Voice({
 
 const controller = new GameController(table, hud, {
   voice,
+  teachingCoach,
+  onTeachingHint: () => {
+    pendingAhMaTag = "Ah Ma's Tip";
+  },
   autoStart: isAutoplay || !titleOverlay,
 });
 
 if (coachSlot) {
-  mountCoach(coachSlot, voice, () => buildCoachStateSummary(controller.game));
+  mountCoach(coachSlot, voice, () => buildCoachStateSummary(controller.game), {
+    hintsEnabled: () => teachingCoach.enabled,
+    onToggleHints: (enabled) => {
+      teachingCoach.enabled = enabled;
+    },
+  });
 }
 
 if (authTopbar) {

@@ -4,10 +4,13 @@ import { HUD } from '../ui/hud.js';
 import { playChime, playClack, playDraw, playGong } from '../audio/sfx.js';
 import { Voice } from '../voice/voice.js';
 import { planBotReaction } from './voiceBridge.js';
+import { TeachingCoach, TeachingHint } from './teaching.js';
 
 export interface GameControllerOptions {
   voice?: Voice;
   autoStart?: boolean;
+  teachingCoach?: TeachingCoach;
+  onTeachingHint?: (hint: TeachingHint) => void;
 }
 
 export class GameController {
@@ -15,6 +18,8 @@ export class GameController {
   private table: VoidDeckTable;
   private hud: HUD;
   private voice: Voice | null;
+  private teachingCoach: TeachingCoach | null;
+  private onTeachingHint: ((hint: TeachingHint) => void) | null;
   private autoplay: boolean = false;
   private delayMs: number = 700;
   private handNumber = 0;
@@ -27,6 +32,8 @@ export class GameController {
     this.table = table;
     this.hud = hud;
     this.voice = options.voice ?? null;
+    this.teachingCoach = options.teachingCoach ?? null;
+    this.onTeachingHint = options.onTeachingHint ?? null;
 
     const params = new URLSearchParams(window.location.search);
     if (params.get('autoplay') === '1') {
@@ -59,6 +66,7 @@ export class GameController {
       if (this.actionTimeout) clearTimeout(this.actionTimeout);
       this.voice?.stop();
       this.hud.clearBotSpeech();
+      this.teachingCoach?.resetHand();
       this.handNumber += 1;
       this.game = new MahjongGame({ seed: Date.now() });
       (window as any).__game = this.game;
@@ -155,7 +163,8 @@ export class GameController {
         // Check for self win / self kong
         // Self-drawn win / kong buttons. Discarding a tile (click) skips them.
         const options: { type: string, text: string, claim: Claim }[] = [];
-        if (this.game.canSelfWin(0)) {
+        const canSelfWin = this.game.canSelfWin(0);
+        if (canSelfWin) {
           options.push({ type: 'win', text: 'Win (self-drawn)', claim: { type: 'win' } });
         }
         const kongs = this.game.selfKongOptions(0);
@@ -171,6 +180,15 @@ export class GameController {
             this.step();
           };
           this.hud.showClaimOptions(options);
+          const hint = this.teachingCoach?.evaluateSelfTurn(
+            { canSelfWin, selfKongKeys: kongs, lastDrawn: this.game.lastDrawn },
+            Date.now(),
+            `${this.handNumber}:${this.game.events.length}`,
+          );
+          if (hint) {
+            this.onTeachingHint?.(hint);
+            void this.voice?.speakText(hint.text, { seat: 0, voice: 'Aoede', priority: true });
+          }
         } else {
           this.hud.hideClaimOptions();
         }
@@ -218,6 +236,15 @@ export class GameController {
             this.resolveAllClaims(claim);
           };
           this.hud.showClaimOptions(buttons);
+          const hint = this.teachingCoach?.evaluateClaim(
+            { options: opts, discardTile: this.game.lastDiscard!.tile },
+            Date.now(),
+            `${this.handNumber}:${this.game.events.length}`,
+          );
+          if (hint) {
+            this.onTeachingHint?.(hint);
+            void this.voice?.speakText(hint.text, { seat: 0, voice: 'Aoede', priority: true });
+          }
           return; // Wait for human UI decision
         }
       }

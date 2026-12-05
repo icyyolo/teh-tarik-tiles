@@ -3,6 +3,8 @@ import type { CoachReply, Voice } from './voice';
 
 export interface CoachPanelOptions {
   onQuestionAsked?: (reply: CoachReply) => void;
+  hintsEnabled?: () => boolean;
+  onToggleHints?: (enabled: boolean) => void;
 }
 
 /** Update Ah Ma's speech bubble inside a mounted coach container (for intro / teaching hints). */
@@ -80,7 +82,15 @@ export function mountCoach(
   muteBtn.type = 'button';
   muteBtn.className = 'ttt-coach-mute';
 
-  controls.append(pttBtn, muteBtn);
+  let hintsBtn: HTMLButtonElement | null = null;
+  if (options.hintsEnabled && options.onToggleHints) {
+    hintsBtn = document.createElement('button');
+    hintsBtn.type = 'button';
+    hintsBtn.className = 'ttt-coach-hints';
+    controls.append(pttBtn, hintsBtn, muteBtn);
+  } else {
+    controls.append(pttBtn, muteBtn);
+  }
 
   const form = document.createElement('form');
   form.className = 'ttt-coach-form';
@@ -112,6 +122,14 @@ export function mountCoach(
     muteBtn.setAttribute('aria-pressed', String(isMuted));
     muteBtn.textContent = isMuted ? 'Muted' : 'Sound On';
     muteBtn.title = isMuted ? 'Unmute voices' : 'Mute voices';
+  };
+
+  const syncHintsButton = () => {
+    if (!hintsBtn || !options.hintsEnabled) return;
+    const on = options.hintsEnabled();
+    hintsBtn.setAttribute('aria-pressed', String(on));
+    hintsBtn.textContent = on ? 'Hints On' : 'Hints Off';
+    hintsBtn.title = on ? "Turn off Ah Ma's automatic hints" : "Turn on Ah Ma's automatic hints";
   };
 
   const setBusy = (nextBusy: boolean) => {
@@ -171,6 +189,13 @@ export function mountCoach(
   const onMuteClick = () => {
     voice.muted = !voice.muted;
     syncMuteButton();
+  };
+
+  const onHintsClick = () => {
+    if (!options.hintsEnabled || !options.onToggleHints) return;
+    const next = !options.hintsEnabled();
+    options.onToggleHints(next);
+    syncHintsButton();
   };
 
   const onPointerDown = (event: PointerEvent) => {
@@ -284,7 +309,9 @@ export function mountCoach(
   };
 
   syncMuteButton();
+  syncHintsButton();
   muteBtn.addEventListener('click', onMuteClick);
+  hintsBtn?.addEventListener('click', onHintsClick);
   pttBtn.addEventListener('pointerdown', onPointerDown);
   pttBtn.addEventListener('pointerup', onPointerRelease);
   pttBtn.addEventListener('pointercancel', onPointerRelease);
@@ -296,6 +323,7 @@ export function mountCoach(
     holding = false;
     activePointerId = null;
     muteBtn.removeEventListener('click', onMuteClick);
+    hintsBtn?.removeEventListener('click', onHintsClick);
     pttBtn.removeEventListener('pointerdown', onPointerDown);
     pttBtn.removeEventListener('pointerup', onPointerRelease);
     pttBtn.removeEventListener('pointercancel', onPointerRelease);

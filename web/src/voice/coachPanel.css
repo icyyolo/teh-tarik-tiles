@@ -2,7 +2,7 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  width: min(320px, calc(100vw - 24px));
+  width: min(360px, calc(100vw - 24px));
   padding: 12px;
   border-radius: 14px;
   background: rgba(24, 14, 16, 0.9);
@@ -111,27 +111,36 @@
   outline-offset: 2px;
 }
 
-.ttt-coach-mute {
-  padding: 9px 11px;
+.ttt-coach-mute,
+.ttt-coach-hints {
+  padding: 9px 10px;
   border-radius: 999px;
   border: 1px solid rgba(232, 195, 90, 0.65);
   background: rgba(179, 32, 42, 0.28);
   color: #e8c35a;
-  font-size: 0.8rem;
+  font-size: 0.78rem;
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
   transition: background 0.15s ease, color 0.15s ease;
 }
 
-.ttt-coach-mute:hover {
+.ttt-coach-mute:hover,
+.ttt-coach-hints:hover {
   background: rgba(179, 32, 42, 0.55);
 }
 
-.ttt-coach-mute[aria-pressed="true"] {
+.ttt-coach-mute[aria-pressed="true"],
+.ttt-coach-hints[aria-pressed="false"] {
   background: rgba(255, 248, 234, 0.12);
   color: rgba(255, 248, 234, 0.72);
   border-color: rgba(232, 195, 90, 0.35);
+}
+
+.ttt-coach-hints[aria-pressed="true"] {
+  background: rgba(21, 107, 73, 0.65);
+  color: #ffe8a8;
+  border-color: rgba(232, 195, 90, 0.8);
 }
 
 .ttt-coach-form {
