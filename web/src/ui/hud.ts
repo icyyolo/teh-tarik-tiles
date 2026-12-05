@@ -324,7 +324,7 @@ export class HUD {
     } else if (game.result?.reason === 'win') {
       const r = game.result;
       const winner = r.winner!;
-      const how = r.selfDrawn ? 'self-drawn' : `on ${names[r.from!]}'s discard`;
+      const how = r.selfDrawn ? 'self-drawn' : r.from === 0 ? 'on your discard' : `on ${names[r.from!]}'s discard`;
       const tile = r.winningTile ? tileName(r.winningTile) : '';
       title.innerHTML = `${winner === this.viewerSeat ? 'You win!' : `${names[winner]} wins!`}<div class="result-sub">${tile} ${how}</div>`;
 
