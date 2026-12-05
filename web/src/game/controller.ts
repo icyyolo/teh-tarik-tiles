@@ -1,0 +1,204 @@
+import { MahjongGame, Claim, botChooseDiscard, botChooseClaim, botSelfAction, tileName } from '../engine/index.js';
+import { NeonTable } from '../scene/neonTable.js';
+import { HUD } from '../ui/hud.js';
+
+export class GameController {
+  public game: MahjongGame;
+  private table: NeonTable;
+  private hud: HUD;
+  private autoplay: boolean = false;
+  private delayMs: number = 700;
+
+  private actionTimeout: ReturnType<typeof setTimeout> | null = null;
+  private seenEvents = 0;
+
+  constructor(table: NeonTable, hud: HUD) {
+    this.table = table;
+    this.hud = hud;
+    
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('autoplay') === '1') {
+      this.autoplay = true;
+      this.delayMs = 60;
+    }
+
+    this.game = new MahjongGame({ seed: Date.now() });
+    (window as any).__game = this.game;
+
+    this.table.onClickDiscard = (tileId: number) => {
+      if (this.game.phase === 'discard' && this.game.turn === 0 && !this.autoplay) {
+        try {
+          this.game.discard(0, tileId);
+          this.hud.hideClaimOptions();
+          this.table.syncGame(this.game);
+          this.hud.update(this.game);
+          this.step();
+        } catch (e) {
+          console.error(e);
+        }
+      }
+    };
+
+    this.hud.onClaimDecision = (claim: Claim) => {
+      this.resolveAllClaims(claim);
+    };
+
+    this.hud.onPlayAgain = () => {
+      if (this.actionTimeout) clearTimeout(this.actionTimeout);
+      this.game = new MahjongGame({ seed: Date.now() });
+      (window as any).__game = this.game;
+      this.seenEvents = 0;
+      this.hud.hideResult();
+      this.table.syncGame(this.game);
+      this.hud.update(this.game);
+      this.step();
+    };
+
+    this.table.syncGame(this.game);
+    this.hud.update(this.game);
+    this.step();
+  }
+
+  private schedule(fn: () => void, ms: number = this.delayMs) {
+    if (this.actionTimeout) clearTimeout(this.actionTimeout);
+    this.actionTimeout = setTimeout(fn, ms);
+  }
+
+  private checkEventsForCombos() {
+    const start = this.seenEvents;
+    this.seenEvents = this.game.events.length;
+    for (let i = start; i < this.game.events.length; i++) {
+      const e = this.game.events[i];
+      if (e.type === 'pung') {
+        this.table.triggerComboFlash();
+        this.hud.triggerComboFlash('PUNG!');
+      } else if (e.type === 'kong') {
+        this.table.triggerComboFlash();
+        this.hud.triggerComboFlash('KONG!');
+      } else if (e.type === 'chow') {
+        this.table.triggerComboFlash();
+        this.hud.triggerComboFlash('CHOW!');
+      } else if (e.type === 'win') {
+        this.table.triggerComboFlash();
+        this.hud.triggerComboFlash('HU!');
+      }
+    }
+  }
+
+  public step() {
+    this.checkEventsForCombos();
+
+    if (this.game.phase === 'ended') {
+      this.hud.hideClaimOptions();
+      this.hud.showResult(this.game);
+      return;
+    }
+
+    if (this.game.phase === 'draw') {
+      this.game.draw();
+      this.table.syncGame(this.game);
+      this.hud.update(this.game);
+      this.schedule(() => this.step(), this.delayMs / 2);
+      return;
+    }
+
+    if (this.game.phase === 'discard') {
+      const seat = this.game.turn;
+
+      if (seat === 0 && !this.autoplay) {
+        // Human's turn to discard
+        // Check for self win / self kong
+        // Self-drawn win / kong buttons. Discarding a tile (click) skips them.
+        const options: { type: string, text: string, claim: Claim }[] = [];
+        if (this.game.canSelfWin(0)) {
+          options.push({ type: 'win', text: 'Win (self-drawn)', claim: { type: 'win' } });
+        }
+        const kongs = this.game.selfKongOptions(0);
+        if (kongs.length > 0) {
+          options.push({ type: 'kong', text: 'Kong', claim: { type: 'kong' } });
+        }
+        if (options.length > 0) {
+          this.hud.onClaimDecision = (claim: Claim) => {
+            if (claim.type === 'win') this.game.declareSelfWin(0);
+            else if (claim.type === 'kong') this.game.declareSelfKong(0, kongs[0]);
+            this.table.syncGame(this.game);
+            this.hud.update(this.game);
+            this.step();
+          };
+          this.hud.showClaimOptions(options);
+        } else {
+          this.hud.hideClaimOptions();
+        }
+
+        // Wait for click on table...
+        return;
+      } else {
+        // Bot or Autoplay human
+        this.schedule(() => {
+          const selfAction = botSelfAction(this.game, seat);
+          if (selfAction) {
+            if (selfAction.type === 'win') this.game.declareSelfWin(seat);
+            else if (selfAction.type === 'kong') this.game.declareSelfKong(seat, selfAction.key);
+          } else {
+            const discardId = botChooseDiscard(this.game, seat);
+            this.game.discard(seat, discardId);
+          }
+          this.table.syncGame(this.game);
+          this.hud.update(this.game);
+          this.step();
+        });
+      }
+      return;
+    }
+
+    if (this.game.phase === 'claim') {
+      const discarder = this.game.lastDiscard!.from;
+
+      if (discarder !== 0 && !this.autoplay) {
+        const opts = this.game.claimOptions(0);
+        const hasOptions = opts.win || opts.kong || opts.pung || opts.chows.length > 0;
+        if (hasOptions) {
+          const buttons: { type: string, text: string, claim: Claim }[] = [];
+          if (opts.win) buttons.push({ type: 'win', text: 'Win', claim: { type: 'win' } });
+          if (opts.kong) buttons.push({ type: 'kong', text: 'Kong', claim: { type: 'kong' } });
+          if (opts.pung) buttons.push({ type: 'pung', text: 'Pung', claim: { type: 'pung' } });
+          if (opts.chows.length > 0) {
+            for (const c of opts.chows) {
+              buttons.push({ type: 'chow', text: `Chow ${tileName(c[0])}, ${tileName(c[1])}`, claim: { type: 'chow', chowTiles: c } });
+            }
+          }
+          buttons.push({ type: 'pass', text: 'Pass', claim: { type: 'pass' } });
+
+          this.hud.onClaimDecision = (claim: Claim) => {
+            this.resolveAllClaims(claim);
+          };
+          this.hud.showClaimOptions(buttons);
+          return; // Wait for human UI decision
+        }
+      }
+
+      // No human options or autoplay, resolve immediately (with slight delay)
+      this.schedule(() => {
+        this.resolveAllClaims({ type: 'pass' });
+      }, this.delayMs / 2);
+    }
+  }
+
+  private resolveAllClaims(humanClaim: Claim) {
+    const claims: Record<number, Claim> = {};
+    for (let i = 0; i < 4; i++) {
+      if (i === this.game.lastDiscard!.from) continue;
+      if (i === 0 && !this.autoplay) {
+        claims[0] = humanClaim;
+      } else {
+        claims[i] = botChooseClaim(this.game, i);
+      }
+    }
+    
+    this.game.resolveClaims(claims);
+    
+    this.table.syncGame(this.game);
+    this.hud.update(this.game);
+    this.step();
+  }
+}
